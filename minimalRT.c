@@ -13,7 +13,7 @@
 #define RAY_PUSH_OUT 1e-5
 
 //.·',:`¨´;"¸­*-_¯^!¡¦<()|÷/>\~¬{°i¹}³lìíï¿+Yr?x×v²tÝî=«»JI[]fLTc%ºÌÍjk17oÎÏnuFsCzç¢VXµmPÞª±p3a¤æòóöhqùúüw$ÇZ&69SeôKøyûU4£þ2àáäbðõOQÙÚñEd¥85âèéëgÒÓÛÜGýÈÉHMNW§½åÔÕÖêßãDRÊËAÀÁÑ0#ÆÐBÂÃÄ¼@¶ÅØ¾©®
-#define CHAR_GRADIENT ".:!/?k38#"
+#define CHAR_GRADIENT ".:/?k38#"
 
 #define MIN_FRAMETIME 16.6 // ~60fps
 
@@ -117,14 +117,14 @@ bool ray_intersects_sphere ( ray* ray, const sphere object ) {
             return false;
     }
 
-    ray->hit.distance = x0;
+    ray->hit.distance = x0; // incorrect if vector not normalized
     ray->hit.point = vec3_add( ray->orig, vec3_mult( ray->dir, x0 ) );
     ray->hit.normal = vec3_normalize( vec3_sub( ray->hit.point, object.center ) );
 
     return true;
 }
 
-void get_window_size(int* width, int* height) {
+void get_window_size (int* width, int* height) {
     struct winsize w;
     ioctl( STDOUT_FILENO, TIOCGWINSZ, &w );
     *width = w.ws_col;
@@ -135,18 +135,18 @@ void get_window_size(int* width, int* height) {
 
 int main ( int argc, char** argv ) {
     struct timespec frame_start, current_time;
-    double game_time = 0.0;
-    double delta_time = 0.0;
+    float game_time = 0.0, delta_time = 0.0;
 
     int width, height;
-    float fov = 70;
+    float fov = 90;
+    float camX, camY;
 
     printf("\x1b[2J"); // clear screen
     while ( true ) {
         printf("\x1b[H"); // clear screen but different
         game_time += delta_time;
 
-        clock_gettime( CLOCK_PROCESS_CPUTIME_ID, &frame_start );
+        clock_gettime( CLOCK_REALTIME, &frame_start );
 
         get_window_size( &width, &height );
 
@@ -168,19 +168,19 @@ int main ( int argc, char** argv ) {
 
                 vec3 light = { -3, -3, -2 };
 
-                if ( ray_intersects_sphere ( &cam_ray, object ) ) {
+                if ( ray_intersects_sphere( &cam_ray, object ) ) {
                     ray bounce = {
                         vec3_add( cam_ray.hit.point, vec3_mult( cam_ray.hit.normal, RAY_PUSH_OUT ) )
                     };
                     bounce.dir = vec3_normalize( vec3_sub( light, bounce.orig ) );
 
-                    if ( ray_intersects_sphere ( &bounce, object ) )
-                        putchar(CHAR_GRADIENT[0]);
+                    if ( ray_intersects_sphere( &bounce, object ) )
+                        putchar( CHAR_GRADIENT[0] );
                     else {
                         float dot = vec3_dot( bounce.dir, cam_ray.hit.normal );
                         int max = strlen( CHAR_GRADIENT ) - 1;
-                        int c = fabs(dot) * max + 1;
-                        putchar(CHAR_GRADIENT[c]);
+                        int c = fabs( dot ) * max + 1;
+                        putchar( CHAR_GRADIENT[c] );
                     }
                 } else
                     putchar(' ');
@@ -188,17 +188,19 @@ int main ( int argc, char** argv ) {
             putchar('\n');
         }
 
-        clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &current_time);
-        delta_time = (current_time.tv_sec - frame_start.tv_sec) * 1e3 + (current_time.tv_nsec - frame_start.tv_nsec) / 1e6;
+        // Analytics
 
-        if (delta_time < MIN_FRAMETIME) {
-            printf("[%d FPS / %.2lfms] ", (int)(1000 / MIN_FRAMETIME), delta_time);
-            usleep(1000 * (MIN_FRAMETIME - delta_time));
-            delta_time = MIN_FRAMETIME;
-        } else {
-            printf("[%dFPS / %.2lfms] ", (int)(1000 / delta_time), delta_time);
+        clock_gettime( CLOCK_REALTIME, &current_time );
+        delta_time = ( current_time.tv_sec - frame_start.tv_sec ) * 1e3 + (current_time.tv_nsec - frame_start.tv_nsec) / 1e6;
+        float frame_time = delta_time;
+
+        if ( delta_time < MIN_FRAMETIME ) {
+            usleep( 1000 * ( MIN_FRAMETIME - delta_time ) );
+
+            clock_gettime( CLOCK_REALTIME, &current_time );
+            delta_time = ( current_time.tv_sec - frame_start.tv_sec ) * 1e3 + (current_time.tv_nsec - frame_start.tv_nsec) / 1e6;
         }
 
-        printf("[%.1f FOV] ", fov);
+        printf("[%dFPS / %.2fms / %.2fms] [%.1f FOV]", (int)(1000 / delta_time), delta_time, frame_time, fov);
     }
 }
