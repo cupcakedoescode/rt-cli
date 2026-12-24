@@ -1,21 +1,21 @@
-#include <math.h>   // pow() / sqrt()
-#include <stdlib.h> // exit()
-#include <stdio.h>  // putchar() / printf()
-#include <time.h>   // clock_gettime()
-#include <string.h> // strlen()
-#include <unistd.h> // usleep()
+#include <math.h>      // pow() / sqrt()
+#include <stdlib.h>    // exit()
+#include <stdio.h>     // putchar() / printf()
+#include <time.h>      // clock_gettime()
+#include <string.h>    // strlen()
+#include <unistd.h>    // usleep()
+#include <sys/ioctl.h> // dynamic window sizes
 
 #define CHAR_RATIO 2
 
 #define DEG_TO_RAD(d) ((float) d / 180 * 3.14159265358979)
-#define FOV DEG_TO_RAD(40)
 
 #define RAY_PUSH_OUT 1e-5
 
 //.·',:`¨´;"¸­*-_¯^!¡¦<()|÷/>\~¬{°i¹}³lìíï¿+Yr?x×v²tÝî=«»JI[]fLTc%ºÌÍjk17oÎÏnuFsCzç¢VXµmPÞª±p3a¤æòóöhqùúüw$ÇZ&69SeôKøyûU4£þ2àáäbðõOQÙÚñEd¥85âèéëgÒÓÛÜGýÈÉHMNW§½åÔÕÖêßãDRÊËAÀÁÑ0#ÆÐBÂÃÄ¼@¶ÅØ¾©®
 #define CHAR_GRADIENT ".:!/?k38#"
 
-#define MIN_FRAMETIME 16.0 // ~60fps
+#define MIN_FRAMETIME 16.6 // ~60fps
 
 // DATA TYPES
 
@@ -124,33 +124,37 @@ bool ray_intersects_sphere ( ray* ray, const sphere object ) {
     return true;
 }
 
+void get_window_size(int* width, int* height) {
+    struct winsize w;
+    ioctl( STDOUT_FILENO, TIOCGWINSZ, &w );
+    *width = w.ws_col;
+    *height = w.ws_row - 1; // TODO? -1 because printing stats at the bottom
+}
+
 // PROGRAM GOES HERE IDK
 
 int main ( int argc, char** argv ) {
-    if ( argc != 3 ) {
-        printf( "Usage: %s <width> <height>\n", argv[0] );
-        exit(1);
-    }
-
-    const float width = atoi(argv[1]);
-    const float height = atoi(argv[2]);
-
     struct timespec frame_start, current_time;
     double game_time = 0.0;
     double delta_time = 0.0;
+
+    int width, height;
+    float fov = 70;
 
     printf("\x1b[2J"); // clear screen
     while ( true ) {
         printf("\x1b[H"); // clear screen but different
         game_time += delta_time;
 
-        clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &frame_start);
+        clock_gettime( CLOCK_PROCESS_CPUTIME_ID, &frame_start );
+
+        get_window_size( &width, &height );
 
         for ( float y = -height / 2; y < height / 2; y++ ) {
             for ( float x = -width / 2; x < width / 2; x++ ) {
 
-                float xAng = tan( x / width * (FOV / CHAR_RATIO));
-                float yAng = tan( y / height * (FOV * height/width) );
+                float xAng = tan( x / width * (DEG_TO_RAD(fov) / CHAR_RATIO));
+                float yAng = tan( y / height * (DEG_TO_RAD(fov) * height/width) );
 
                 ray cam_ray = {
                     { 0, 0, -7 },
@@ -188,11 +192,13 @@ int main ( int argc, char** argv ) {
         delta_time = (current_time.tv_sec - frame_start.tv_sec) * 1e3 + (current_time.tv_nsec - frame_start.tv_nsec) / 1e6;
 
         if (delta_time < MIN_FRAMETIME) {
-            printf("[%d FPS / %.2lfms]\n", (int)(1000 / MIN_FRAMETIME), delta_time);
+            printf("[%d FPS / %.2lfms] ", (int)(1000 / MIN_FRAMETIME), delta_time);
             usleep(1000 * (MIN_FRAMETIME - delta_time));
             delta_time = MIN_FRAMETIME;
         } else {
-            printf("[%dFPS / %.2lfms]\n", (int)(1000 / delta_time), delta_time);
+            printf("[%dFPS / %.2lfms] ", (int)(1000 / delta_time), delta_time);
         }
+
+        printf("[%.1f FOV] ", fov);
     }
 }
