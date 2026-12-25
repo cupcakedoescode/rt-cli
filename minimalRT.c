@@ -177,13 +177,13 @@ int main ( int argc, char** argv ) {
     vec3 cam_rotation = { 0, 0, 0 };
 
     // Main loop
-    write( 1, "\x1b[2J", 5); // clear screen
+    write( 1, "\x1b[2J", 5 ); // clear screen
     while ( true ) {
         // Set up write stuffs
-        write( 1, "\x1b[H", 4); // clear screen but different
+        write( 1, "\x1b[H", 4 ); // clear screen but different
         get_window_size( &width, &height );
-        char frame_buffer[ width * height + 1];
-        memset(frame_buffer, BG_CHAR, width * height);
+        char frame_buffer[ width * height + 1 ];
+        memset( frame_buffer, BG_CHAR, width * height );
 
         // Time
         game_time += delta_time;
@@ -202,8 +202,8 @@ int main ( int argc, char** argv ) {
                 // Set angle
                 float px = x - width / 2.;
                 float py = y - height / 2.;
-                float xAng = tanf( px / width * (DEG_TO_RAD(fov) / CHAR_RATIO));
-                float yAng = tanf( py / height * (DEG_TO_RAD(fov) * height/width) );
+                float xAng = tanf( px / width * ( DEG_TO_RAD(fov) / CHAR_RATIO ) );
+                float yAng = tanf( py / height * ( DEG_TO_RAD(fov) * height/width ) );
 
                 ray cam_ray = {
                     cam_position,
@@ -254,8 +254,8 @@ int main ( int argc, char** argv ) {
         }
 
         char analytics[64];
-        sprintf(analytics, "[%dFPS / %.2fms / %.2fms] [%.1f FOV]", (int)(1000 / delta_time), delta_time, frame_time, fov);
+        sprintf( analytics, "[%dFPS / %.2fms / %.2fms] [%.1f FOV]", (int)(1000 / delta_time), delta_time, frame_time, fov );
         draw_string( width, height, 15, 15, analytics, frame_buffer );
-        write(1, frame_buffer, width*height);
+        write( 1, frame_buffer, width*height );
     }
 }
