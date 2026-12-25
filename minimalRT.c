@@ -1,10 +1,11 @@
-#include <math.h>      // pow() / sqrt()
+#include <math.h>      // sqrtf() / tanf()
 #include <stdlib.h>    // exit()
-#include <stdio.h>     // putchar() / printf()
+#include <stdio.h>     // sprintf()
 #include <time.h>      // clock_gettime()
-#include <string.h>    // strlen()
 #include <unistd.h>    // usleep()
 #include <sys/ioctl.h> // dynamic window sizes
+#include <string.h>    // memset()
+#include <stdbool.h>   // booleans ig idk
 
 #define CHAR_RATIO 2
 
@@ -12,8 +13,22 @@
 
 #define RAY_PUSH_OUT 1e-5
 
-//.·',:`¨´;"¸­*-_¯^!¡¦<()|÷/>\~¬{°i¹}³lìíï¿+Yr?x×v²tÝî=«»JI[]fLTc%ºÌÍjk17oÎÏnuFsCzç¢VXµmPÞª±p3a¤æòóöhqùúüw$ÇZ&69SeôKøyûU4£þ2àáäbðõOQÙÚñEd¥85âèéëgÒÓÛÜGýÈÉHMNW§½åÔÕÖêßãDRÊËAÀÁÑ0#ÆÐBÂÃÄ¼@¶ÅØ¾©®
+/*
+Monocraft font characters sorted by brightness (divided into 9 levels)
+.·
+',:`¨´;"¸
+*-_¯^!¡¦<()|÷/>\~
+¬{°i¹}³lìíï¿+Yr?x×v²tÝî=
+«»JI[]fLTc%ºÌÍjk17oÎÏnu
+FsCzç¢VXµmPÞª±p3a¤æòóöhqùúüw$ÇZ&69SeôKøyûU
+4£þ2àáäbðõOQÙÚñEd¥85âèéëgÒÓÛÜGýÈÉHMNW§½åÔÕÖêßãDRÊËA
+ÀÁÑ0#ÆÐBÂÃÄ¼@¶Å
+Ø¾©®
+*/
+
+#define BG_CHAR ' '
 #define CHAR_GRADIENT ".:/?k38#"
+#define GRADIENT_LENGTH 8 // strlen( CHAR_GRADIENT )
 
 #define MIN_FRAMETIME 16.6 // ~60fps
 
@@ -57,11 +72,11 @@ vec3 vec3_div ( const vec3 a, const float b ) {
 }
 
 float vec3_sqsize (const vec3 a) { // squared size
-    return pow(a.x, 2) + pow(a.y, 2) + pow(a.z, 2);
+    return a.x*a.x + a.y*a.y + a.z*a.z;
 }
 
-float vec3_size (const vec3 a) { // squared size
-    return sqrt( pow(a.x, 2) + pow(a.y, 2) + pow(a.z, 2) );
+float vec3_size (const vec3 a) {
+    return sqrtf( a.x*a.x + a.y*a.y + a.z*a.z );
 }
 
 float vec3_dot ( const vec3 a, const vec3 b ) {
@@ -72,9 +87,8 @@ vec3 vec3_normalize ( const vec3 a ) {
     return vec3_div( a, vec3_size( a ) );
 }
 
-bool quadratic_solve (const float a, const float b, const float c,
-                        float* x0, float* x1) {
-    float discr = pow(b, 2) - 4 * a*c;
+bool quadratic_solve (const float a, const float b, const float c, float* x0, float* x1) {
+    float discr = b*b - 4 * a*c;
 
     if ( discr < 0 )
         return false;
@@ -83,11 +97,11 @@ bool quadratic_solve (const float a, const float b, const float c,
         *x0 = *x1 = -b / (2*a);
     }
     else {
-        float q = ( b > 0) ?
-            (-b - sqrt(discr)) / 2:
-            (-b + sqrt(discr)) / 2;
+        float q = ( b >= 0) ?
+            (-b - sqrtf(discr)) / 2:
+            (-b + sqrtf(discr)) / 2;
 
-        *x0 = q / a;
+        *x0 = q / a; // TODO can divide by 0
         *x1 = c / q; // what
 
         if ( *x0 > *x1 ) {
@@ -105,7 +119,7 @@ bool ray_intersects_sphere ( ray* ray, const sphere object ) {
 
     float a = vec3_dot( ray->dir, ray->dir ); // always = 1 if vector is normalized
     float b = 2 * vec3_dot( ray->dir, L );
-    float c = vec3_dot( L, L ) - pow( object.radius, 2 );
+    float c = vec3_dot( L, L ) - object.radius*object.radius;
 
     float x0, x1;
     if ( !quadratic_solve( a, b, c, &x0, &x1 ) )
@@ -117,90 +131,131 @@ bool ray_intersects_sphere ( ray* ray, const sphere object ) {
             return false;
     }
 
-    ray->hit.distance = x0; // incorrect if vector not normalized
+    ray->hit.distance = x0; // actual distance = hit.distance * vec3_size(ray.dir); not calculated to avoid unnecessary sqrt
     ray->hit.point = vec3_add( ray->orig, vec3_mult( ray->dir, x0 ) );
     ray->hit.normal = vec3_normalize( vec3_sub( ray->hit.point, object.center ) );
 
     return true;
 }
 
-void get_window_size (int* width, int* height) {
+void get_window_size ( int* width, int* height ) {
     struct winsize w;
     ioctl( STDOUT_FILENO, TIOCGWINSZ, &w );
     *width = w.ws_col;
-    *height = w.ws_row - 1; // TODO? -1 because printing stats at the bottom
+    *height = w.ws_row;
+}
+
+void set_pixel ( const int width, const int height, const int x, const int y, const char c, char* frame_buffer ) {
+    if ( x < 0 || x > width - 1 || y < 0 || y > height - 1 )
+        return;
+
+    frame_buffer[ width * y + x ] = c;
+}
+
+void draw_string ( const int width, const int height, const int x, const int y, const char* str, char* frame_buffer ) {
+    if ( x < 0 || x > width - 1 || y < 0 || y > height - 1 )
+        return;
+
+    for ( int i = 0; str[i] != '\0' && x + i < width; i++)
+        frame_buffer[ width * y + x + i ] = str[i];
 }
 
 // PROGRAM GOES HERE IDK
 
 int main ( int argc, char** argv ) {
+    // Game stuffs
     struct timespec frame_start, current_time;
     float game_time = 0.0, delta_time = 0.0;
-
     int width, height;
-    float fov = 90;
-    float camX, camY;
 
-    printf("\x1b[2J"); // clear screen
+    // Thingies I'm gonna put in the options menu
+    float fov = 70;
+    bool dither = false;
+
+    // Player variables?
+    vec3 cam_position = { 0, 0, -7 };
+    vec3 cam_rotation = { 0, 0, 0 };
+
+    // Main loop
+    write( 1, "\x1b[2J", 5); // clear screen
     while ( true ) {
-        printf("\x1b[H"); // clear screen but different
-        game_time += delta_time;
-
-        clock_gettime( CLOCK_REALTIME, &frame_start );
-
+        // Set up write stuffs
+        write( 1, "\x1b[H", 4); // clear screen but different
         get_window_size( &width, &height );
+        char frame_buffer[ width * height + 1];
+        memset(frame_buffer, BG_CHAR, width * height);
 
-        for ( float y = -height / 2; y < height / 2; y++ ) {
-            for ( float x = -width / 2; x < width / 2; x++ ) {
+        // Time
+        game_time += delta_time;
+        clock_gettime( CLOCK_MONOTONIC, &frame_start );
 
-                float xAng = tan( x / width * (DEG_TO_RAD(fov) / CHAR_RATIO));
-                float yAng = tan( y / height * (DEG_TO_RAD(fov) * height/width) );
+        // Objects
+        sphere object = {
+            { 2*cos( game_time / 500 ), 0, 2*sin( game_time / 500 ) },
+            1
+        };
+        vec3 light = { -3, -3, -5 };
+
+        // Per "pixel" (character) loop
+        for ( int y = 0; y < height; y++ ) {
+            for ( int x = 0; x < width; x++ ) {
+                // Set angle
+                float px = x - width / 2.;
+                float py = y - height / 2.;
+                float xAng = tanf( px / width * (DEG_TO_RAD(fov) / CHAR_RATIO));
+                float yAng = tanf( py / height * (DEG_TO_RAD(fov) * height/width) );
 
                 ray cam_ray = {
-                    { 0, 0, -7 },
+                    cam_position,
                     (vec3) { xAng, yAng, 1 }
                 };
 
-                sphere object = {
-                    { 2*cos( game_time / 500 ), 0, 2*sin( game_time / 500 ) },
-                    1
-                };
-
-                vec3 light = { -3, -3, -2 };
-
                 if ( ray_intersects_sphere( &cam_ray, object ) ) {
-                    ray bounce = {
-                        vec3_add( cam_ray.hit.point, vec3_mult( cam_ray.hit.normal, RAY_PUSH_OUT ) )
-                    };
-                    bounce.dir = vec3_normalize( vec3_sub( light, bounce.orig ) );
+                    ray bounce;
+                    bounce.orig = vec3_add( cam_ray.hit.point, vec3_mult( cam_ray.hit.normal, RAY_PUSH_OUT ) );
 
-                    if ( ray_intersects_sphere( &bounce, object ) )
-                        putchar( CHAR_GRADIENT[0] );
+                    vec3 light_dir = vec3_sub(light, bounce.orig);
+                    float light_distance = vec3_size(light_dir);
+
+                    bounce.dir = vec3_normalize( light_dir );
+
+                    // Self shadow
+                    if ( ray_intersects_sphere( &bounce, object ) && bounce.hit.distance < light_distance )
+                        set_pixel( width, height, x, y, CHAR_GRADIENT[ 0 ], frame_buffer );
+
+                    // Direct Light
                     else {
-                        float dot = vec3_dot( bounce.dir, cam_ray.hit.normal );
-                        int max = strlen( CHAR_GRADIENT ) - 1;
-                        int c = fabs( dot ) * max + 1;
-                        putchar( CHAR_GRADIENT[c] );
+                        float dot = fmaxf( // TODO can be > GRADIENT_LENGTH
+                            0,
+                            vec3_dot( bounce.dir, cam_ray.hit.normal )
+                        );
+                        int max = GRADIENT_LENGTH - 1;
+                        float m = dot * max;
+                        int c = m;
+
+                        bool d = dither && ( x ^ y ) & !( (int)( m * 2 ) & 1 );
+
+                        set_pixel( width, height, x, y, CHAR_GRADIENT[ c - d + 1 ], frame_buffer );
                     }
-                } else
-                    putchar(' ');
+                }
             }
-            putchar('\n');
         }
 
         // Analytics
-
-        clock_gettime( CLOCK_REALTIME, &current_time );
+        clock_gettime( CLOCK_MONOTONIC, &current_time );
         delta_time = ( current_time.tv_sec - frame_start.tv_sec ) * 1e3 + (current_time.tv_nsec - frame_start.tv_nsec) / 1e6;
         float frame_time = delta_time;
 
         if ( delta_time < MIN_FRAMETIME ) {
             usleep( 1000 * ( MIN_FRAMETIME - delta_time ) );
 
-            clock_gettime( CLOCK_REALTIME, &current_time );
+            clock_gettime( CLOCK_MONOTONIC, &current_time );
             delta_time = ( current_time.tv_sec - frame_start.tv_sec ) * 1e3 + (current_time.tv_nsec - frame_start.tv_nsec) / 1e6;
         }
 
-        printf("[%dFPS / %.2fms / %.2fms] [%.1f FOV]", (int)(1000 / delta_time), delta_time, frame_time, fov);
+        char analytics[64];
+        sprintf(analytics, "[%dFPS / %.2fms / %.2fms] [%.1f FOV]", (int)(1000 / delta_time), delta_time, frame_time, fov);
+        draw_string( width, height, 15, 15, analytics, frame_buffer );
+        write(1, frame_buffer, width*height);
     }
 }
