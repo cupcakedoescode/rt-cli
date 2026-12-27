@@ -36,7 +36,8 @@ FsCzç¢VXµmPÞª±p3a¤æòóöhqùúüw$ÇZ&69SeôKøyûU
 #define MESSAGE_COUNT 10
 #define MESSAGE_LENGTH 128
 
-#define DEBUG_TOGGLE "/debug"
+#define TOGGLE_DEBUG "$debug"
+#define TOGGLE_DITHER "$dither"
 
 // DATA TYPES
 
@@ -279,10 +280,13 @@ int main ( int argc, char** argv ) {
     // Debug
     char last_key = -1;
     char text[MESSAGE_LENGTH];
+    char text_save[MESSAGE_LENGTH];
     char message[MESSAGE_COUNT][MESSAGE_LENGTH] = {};
     int text_length = 0;
     int text_pointer = 0;
     int escape_sequence = 0;
+    int history_num = -1;
+    double cursor_time = 0.0;
 
     // Main loop
     write( 1, "\x1b[2J", 5 ); // clear screen
@@ -315,57 +319,117 @@ int main ( int argc, char** argv ) {
         }
 
         if ( show_console ) {
+            if ( key != 0 && key != -1 )
+                cursor_time = 0;
+            else
+                cursor_time += delta_time;
+
             if ( key == 27 ) { // esc
                 show_console = false;
                 memset(text, 0, text_length);
                 text_pointer = 0;
                 text_length = 0;
+                history_num = -1;
             }
-
             if ( key == 10 ) { // return
                 if ( strcmp( text, "" ) != 0 ) {
-                    if ( strcmp( text, DEBUG_TOGGLE ) == 0 )
+                    if ( strcmp( text, TOGGLE_DEBUG ) == 0 )
                         show_debug = !show_debug;
+                    else if ( strcmp( text, TOGGLE_DITHER ) == 0 )
+                        dither = !dither;
 
                     for( int i = MESSAGE_COUNT - 1; i > 0; i-- )
                         strcpy(message[i], message[i-1]);
 
                     strcpy( message[0], text );
-                    memset(text, 0, text_length);
+                    memset( text, 0, text_length );
                     text_pointer = 0;
                     text_length = 0;
                 }
                 show_console = false;
+                history_num = -1;
             }
-
-            else if ( key == -70 ) // left arrow
+            else if ( key == -70 ) { // left arrow
                 text_pointer--;
-            else if (key == -69)
+                history_num = -1;
+            }
+            else if ( key == -69 ) { // right arrow
                 text_pointer++;
-
-            else if ( key == 127 && text_pointer != 0 ) { // backspace
-                for( int i = text_pointer; i < text_length; i++ )
-                    text[i-1] = text[i];
-
-                text[ text_length-- - 1 ] = '\0';
-                text_pointer--;
+                history_num = -1;
             }
+            else if ( key == -67 ) { // up arrow
+                for ( int i = history_num + 1; i < MESSAGE_COUNT; i++ ) {
+                    char buffer[MESSAGE_LENGTH];
+                    strcpy( buffer, text );
+                    memset( buffer + text_pointer, 0, text_length - text_pointer );
 
+                    if ( strcmp( message[i], "" ) != 0 && strstr( message[i], buffer ) ) {
+                        if ( history_num == -1 ) {
+                            memset( text_save, 0, strlen( text_save ) );
+                            strcpy( text_save, text );
+                        }
+
+                        memset( text, 0, text_length );
+                        strcpy( text, message[i] );
+                        text_length = strlen( message[i] );
+                        history_num = i;
+                        cursor_time = 0.5;
+                        break;
+                    }
+                }
+            }
+            else if ( key == -68 ) { // down arrow
+                if ( history_num == 0 ) {
+                    history_num = -1;
+                    memset( text, 0, text_length );
+                    strcpy( text, text_save );
+                    text_length = strlen( text_save );
+                    cursor_time = 0.5;
+                } else if ( history_num != -1 ) {
+                    for ( int i = history_num - 1; i >= 0; i-- ) {
+
+                        char buffer[MESSAGE_LENGTH];
+                        strcpy( buffer, text );
+                        memset( buffer + text_pointer, 0, text_length - text_pointer );
+
+                        if ( strcmp( message[i], "" ) != 0 && strstr( message[i], buffer ) ) {
+                            memset( text, 0, text_length );
+                            strcpy( text, message[i] );
+                            text_length = strlen( message[i] );
+                            history_num = i;
+                            cursor_time = 0.5;
+                            break;
+                        }
+                    }
+                }
+            }
+            else if ( key == 127 ) { // backspace
+                if ( text_pointer != 0 ) {
+                    for( int i = text_pointer; i < text_length; i++ )
+                        text[i-1] = text[i];
+
+                    text[ text_length-- - 1 ] = '\0';
+                    text_pointer--;
+                    history_num = -1;
+                }
+            }
             else if ( key == 126 ) { // del
-                for( int i = text_pointer; i < text_length - 1; i++ )
-                    text[i] = text[i+1];
+                if ( text_pointer != text_length ) {
+                    for( int i = text_pointer; i < text_length - 1; i++ )
+                        text[i] = text[i+1];
 
-                text[ text_length-- - 1 ] = '\0';
+                    text[ text_length-- - 1 ] = '\0';
+                    history_num = -1;
+                }
             }
-
             if ( key >= 32 && key <= 122  ) { // space ~ z
                 text_length++;
                 for( int i = text_length - 1; i >= text_pointer + 1; i-- )
                     text[i] = text[i-1];
 
                 text[ text_pointer++ ] = key;
+                history_num = -1;
             }
-
             if ( text_length < 0 )
                 text_length = 0;
             if ( text_pointer < 0 )
@@ -445,13 +509,15 @@ int main ( int argc, char** argv ) {
             delta_time = ( current_time.tv_sec - frame_start.tv_sec ) + (current_time.tv_nsec - frame_start.tv_nsec) / 1e9;
         }
 
-        if ( show_debug ) {
             draw_string( frame_buffer, width, height, 0, 0, "[ %dFPS / %.2fms / %.2fms ] [ uptime = %.2fs ]", (int)(1 / delta_time), delta_time * 1000, frame_time * 1000, uptime );
+        if ( show_debug ) {
             draw_string( frame_buffer, width, height, 0, 1, "[ %.1f FOV ]", fov );
             draw_string( frame_buffer, width, height, 0, 2, "[ key = %d / %d ]", last_key, escape_sequence );
             draw_string( frame_buffer, width, height, 0, 3, "[ rot %f %f %f ]", cam_rotation.x, cam_rotation.y, cam_rotation.z );
             draw_string( frame_buffer, width, height, 0, 4, "[ dithering = %s ]", dither ? "on" : "off" );
+        }
 
+        if ( show_debug || show_console ) {
             for ( int i = 0; i < MESSAGE_COUNT; i++ )
                 if ( strcmp( message[i], "" ) != 0 )
                     draw_string( frame_buffer, width, height, 0, height - 3 - i, " > %s", message[i] );
@@ -462,7 +528,9 @@ int main ( int argc, char** argv ) {
             if (text_length > width - 6)
                 txt = text + text_length - width + 6;
             draw_string( frame_buffer, width, height, 0, height - 1, " > %s", txt );
-            draw_pixel( frame_buffer, width, height, text_pointer + 3, height - 1, (int)(uptime*2) % 2 ? '_' : ' ' );
+
+            if ( (int)( cursor_time * 2 ) % 2 == 0 )
+                draw_pixel( frame_buffer, width, height, text_pointer + 3, height - 1, '_' );
         }
 
         write( 1, frame_buffer, width*height );
