@@ -233,14 +233,13 @@ int main ( int argc, char** argv ) {
         for ( int y = 0; y < height; y++ ) {
             for ( int x = 0; x < width; x++ ) {
                 // Set angle
-                float xScale = tanf( DEG_TO_RAD( fov * 0.5 ) );
-                float yScale = tanf( DEG_TO_RAD( fov * 0.5 * height / width * CHAR_RATIO ) );
+                float scale = tanf( DEG_TO_RAD( fov * 0.5 ) );
 
                 float px = x / (float)width - 0.5;
                 float py = y / (float)height - 0.5;
 
-                float xAng = px * xScale;
-                float yAng = -py * yScale;
+                float xAng = px * scale;
+                float yAng = -py * scale * height / width * CHAR_RATIO;
 
                 vec3 dir= { xAng, yAng, 1 };
 
@@ -295,7 +294,7 @@ int main ( int argc, char** argv ) {
 
             draw_string( frame_buffer, width, height, 0, 0, "[ %dFPS / %.2fms / %.2fms ] [ uptime = %.2fs ]", (int)(1 / delta_time), delta_time * 1000, frame_time * 1000, uptime );
         if ( show_debug ) {
-            draw_string( frame_buffer, width, height, 0, 1, "[ %.1f FOV ] [ w = %d, h = %d]", fov, width, height );
+            draw_string( frame_buffer, width, height, 0, 1, "[ %.1f FOV ] [ w = %d, h = %d] [ ratio = %.2f ]", fov, width, height, (float)width/height/CHAR_RATIO );
             draw_string( frame_buffer, width, height, 0, 2, "[ key = %d / %d ]", last_key, escape_sequence );
             draw_string( frame_buffer, width, height, 0, 3, "[ rot %f %f %f ]", cam_rotation.x, cam_rotation.y, cam_rotation.z );
             draw_string( frame_buffer, width, height, 0, 4, "[ dithering = %s ]", dither ? "on" : "off" );
