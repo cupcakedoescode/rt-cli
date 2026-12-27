@@ -5,7 +5,6 @@
 #include <unistd.h>    // usleep()
 #include <sys/ioctl.h> // dynamic window sizes
 #include <string.h>    // memset()
-#include <stdbool.h>   // booleans ig idk
 #include <termios.h>   // "real time" input
 #include <stdarg.h>    // for functions with infinite arguments!!
 
@@ -34,6 +33,11 @@ FsCzç¢VXµmPÞª±p3a¤æòóöhqùúüw$ÇZ&69SeôKøyûU
 
 #define MIN_FRAMETIME 16.6 // ~60fps
 
+#define MESSAGE_COUNT 10
+#define MESSAGE_LENGTH 128
+
+#define DEBUG_TOGGLE "/debug"
+
 // DATA TYPES
 
 typedef struct {
@@ -54,11 +58,6 @@ typedef struct {
     vec3 center;
     double radius;
 } sphere;
-
-typedef struct {
-    int x, y;
-    char* pixels;
-} buffer;
 
 // DATATYPE HELPER FUNCTIONS
 
@@ -176,19 +175,26 @@ void get_window_size ( int* width, int* height ) {
     *height = w.ws_row;
 }
 
-void set_pixel ( const int width, const int height, const int x, const int y, const char c, char* frame_buffer ) {
+void draw_pixel ( char* frame_buffer, const int width, const int height, const int x, const int y, const char c ) {
     if ( x < 0 || x > width - 1 || y < 0 || y > height - 1 )
         return;
 
     frame_buffer[ width * y + x ] = c;
 }
 
-void draw_string ( const int width, const int height, const int x, const int y, const char* str, char* frame_buffer ) {
+void draw_string ( char* frame_buffer, const int width, const int height, const int x, const int y, char* in, ... ) {
+    // extra arguments
+    va_list args;
+    va_start(args, in);
+
+    char str[width]; // max possible size
+    vsprintf( str, in, args );
+
     if ( x < 0 || x > width - 1 || y < 0 || y > height - 1 )
         return;
 
     int px = x, py = y;
-    for ( int i = 0; str[i] != '\0' && x + i < width; i++) {
+    for ( int i = 0; str[i] != '\0' && px < width && py < height; i++) {
         if ( str[i] == '\n' ) {
             py++;
             px = x;
@@ -201,11 +207,13 @@ void draw_string ( const int width, const int height, const int x, const int y, 
             px++;
         }
     }
+
+    va_end(args);
 }
 
 // COPIED THIS FROM MY OTHER LIL PROJECT IDK
 
-char getch() {
+char getch( int* escape_sequence ) {
     struct termios new_attr;
     char c;
 
@@ -223,7 +231,30 @@ char getch() {
     // Read 1 character
     read(STDIN_FILENO, &c, 1);
 
-    return c;
+    if ( c == 27 ) // esc
+        *escape_sequence = 3;
+    else if ( *escape_sequence > 0 )
+        *escape_sequence = *escape_sequence - 1;
+
+    if ( *escape_sequence == 0 )
+        return c;
+
+    if ( *escape_sequence == 1 ) {
+        if ( c <= 0 )
+            return 27; // esc
+
+        // these are made up!
+        if ( c == 'A' )
+            return -67;
+        if ( c == 'B' )
+            return -68;
+        if ( c == 'C' )
+            return -69;
+        if ( c == 'D' )
+            return -70;
+    }
+
+    return 0;
 }
 
 // PROGRAM GOES HERE IDK
@@ -231,17 +262,27 @@ char getch() {
 int main ( int argc, char** argv ) {
     // Game stuffs
     struct timespec frame_start, current_time;
-    double game_time = 0.0, delta_time = 0.0;
+    double uptime = 0.0, delta_time = 0.0;
     int width, height;
 
     // Thingies I'm gonna put in the options menu
     float fov = 110;
     bool dither = false;
     bool is_running = true;
+    bool show_console = false;
+    bool show_debug = true;
 
     // Player variables?
     vec3 cam_position = { 0, 0, -5 };
     vec3 cam_rotation = { 0, DEG_TO_RAD(0), 0 };
+
+    // Debug
+    char last_key = -1;
+    char text[MESSAGE_LENGTH];
+    char message[MESSAGE_COUNT][MESSAGE_LENGTH] = {};
+    int text_length = 0;
+    int text_pointer = 0;
+    int escape_sequence = 0;
 
     // Main loop
     write( 1, "\x1b[2J", 5 ); // clear screen
@@ -253,20 +294,91 @@ int main ( int argc, char** argv ) {
         memset( frame_buffer, BG_CHAR, width * height );
 
         // Time
-        game_time += delta_time;
+        uptime += delta_time;
         clock_gettime( CLOCK_MONOTONIC, &frame_start );
 
         // Objects
         sphere object = {
-            { 2*cos( game_time / 500 ), fabs(sin(game_time/200)), 2*sin( game_time / 500 ) },
+            { 2*cos( uptime * 2 ), fabs(sin(uptime*5)), 2*sin( uptime *2 ) },
             1
         };
         vec3 light = { -3, 3, -3 };
 
         // Input
-        char key = getch();
-        if ( key == 27 ) { // esc
-            is_running = false;
+        char key = getch(&escape_sequence);
+
+        if ( key > 0 )
+            last_key = key;
+
+        if ( key == 9 ) { // tab
+            show_console = !show_console;
+        }
+
+        if ( show_console ) {
+            if ( key == 27 ) { // esc
+                show_console = false;
+                memset(text, 0, text_length);
+                text_pointer = 0;
+                text_length = 0;
+            }
+
+            if ( key == 10 ) { // return
+                if ( strcmp( text, "" ) != 0 ) {
+                    if ( strcmp( text, DEBUG_TOGGLE ) == 0 )
+                        show_debug = !show_debug;
+
+                    for( int i = MESSAGE_COUNT - 1; i > 0; i-- )
+                        strcpy(message[i], message[i-1]);
+
+                    strcpy( message[0], text );
+                    memset(text, 0, text_length);
+                    text_pointer = 0;
+                    text_length = 0;
+                }
+                show_console = false;
+            }
+
+            else if ( key == -70 ) // left arrow
+                text_pointer--;
+            else if (key == -69)
+                text_pointer++;
+
+            else if ( key == 127 && text_pointer != 0 ) { // backspace
+                for( int i = text_pointer; i < text_length; i++ )
+                    text[i-1] = text[i];
+
+                text[ text_length-- - 1 ] = '\0';
+                text_pointer--;
+            }
+
+            else if ( key == 126 ) { // del
+                for( int i = text_pointer; i < text_length - 1; i++ )
+                    text[i] = text[i+1];
+
+                text[ text_length-- - 1 ] = '\0';
+            }
+
+            if ( key >= 32 && key <= 122  ) { // space ~ z
+                text_length++;
+                for( int i = text_length - 1; i >= text_pointer + 1; i-- )
+                    text[i] = text[i-1];
+
+                text[ text_pointer++ ] = key;
+            }
+
+            if ( text_length < 0 )
+                text_length = 0;
+            if ( text_pointer < 0 )
+                text_pointer = 0;
+            if ( text_pointer > text_length )
+                text_pointer = text_length;
+        }
+        else // console off
+        {
+            if ( key == 45 ) // -
+                fov = fminf( fov + 5, 165 );
+            else if ( key == 61 ) // =
+                fov = fmaxf( 45, fov - 5 );
         }
 
         // Per "pixel" (character) loop
@@ -303,18 +415,19 @@ int main ( int argc, char** argv ) {
 
                     // Self shadow
                     if ( ray_intersects_sphere( &bounce, object ) && bounce.hit.distance < light_distance ) {
-                        set_pixel( width, height, x, y, CHAR_GRADIENT[ 0 ], frame_buffer );
+                        draw_pixel( frame_buffer, width, height, x, y, CHAR_GRADIENT[ 0 ] );
                     // Direct Light
                     } else {
                         // TODO can be > GRADIENT_LENGTH
-                        double dot = vec3_dot( bounce.dir, cam_ray.hit.normal );
+                        double dot = fabs( vec3_dot( bounce.dir, cam_ray.hit.normal ) );
+                        dot = fminf( dot, 1 );
                         int max = GRADIENT_LENGTH - 1;
                         float m = dot * max;
                         int c = m;
 
                         bool d = dither && ( x ^ y ) & !( (int)( m * 2 ) & 1 );
 
-                        set_pixel( width, height, x, y, CHAR_GRADIENT[ c - d + 1 ], frame_buffer );
+                        draw_pixel( frame_buffer, width, height, x, y, CHAR_GRADIENT[ c - d + 1 ] );
                     }
                 }
             }
@@ -322,21 +435,38 @@ int main ( int argc, char** argv ) {
 
         // Analytics
         clock_gettime( CLOCK_MONOTONIC, &current_time );
-        delta_time = ( current_time.tv_sec - frame_start.tv_sec ) * 1e3 + (current_time.tv_nsec - frame_start.tv_nsec) / 1e6;
+        delta_time = ( current_time.tv_sec - frame_start.tv_sec ) + (current_time.tv_nsec - frame_start.tv_nsec) / 1e9;
         double frame_time = delta_time;
 
         if ( delta_time < MIN_FRAMETIME ) {
-            usleep( 1000 * ( MIN_FRAMETIME - delta_time ) );
+            usleep( 1000 * ( MIN_FRAMETIME - delta_time * 1000 ) );
 
             clock_gettime( CLOCK_MONOTONIC, &current_time );
-            delta_time = ( current_time.tv_sec - frame_start.tv_sec ) * 1e3 + (current_time.tv_nsec - frame_start.tv_nsec) / 1e6;
+            delta_time = ( current_time.tv_sec - frame_start.tv_sec ) + (current_time.tv_nsec - frame_start.tv_nsec) / 1e9;
         }
 
-        char analytics[64];
-        sprintf( analytics, "[%dFPS / %.2fms / %.2fms]\n[%.1f FOV]", (int)(1000 / delta_time), delta_time, frame_time, fov );
-        draw_string( width, height, 0, 0, analytics, frame_buffer );
+        if ( show_debug ) {
+            draw_string( frame_buffer, width, height, 0, 0, "[ %dFPS / %.2fms / %.2fms ] [ uptime = %.2fs ]", (int)(1 / delta_time), delta_time * 1000, frame_time * 1000, uptime );
+            draw_string( frame_buffer, width, height, 0, 1, "[ %.1f FOV ]", fov );
+            draw_string( frame_buffer, width, height, 0, 2, "[ key = %d / %d ]", last_key, escape_sequence );
+            draw_string( frame_buffer, width, height, 0, 3, "[ rot %f %f %f ]", cam_rotation.x, cam_rotation.y, cam_rotation.z );
+            draw_string( frame_buffer, width, height, 0, 4, "[ dithering = %s ]", dither ? "on" : "off" );
+
+            for ( int i = 0; i < MESSAGE_COUNT; i++ )
+                if ( strcmp( message[i], "" ) != 0 )
+                    draw_string( frame_buffer, width, height, 0, height - 3 - i, " > %s", message[i] );
+        }
+
+        if ( show_console ) {
+            char* txt = text;
+            if (text_length > width - 6)
+                txt = text + text_length - width + 6;
+            draw_string( frame_buffer, width, height, 0, height - 1, " > %s", txt );
+            draw_pixel( frame_buffer, width, height, text_pointer + 3, height - 1, (int)(uptime*2) % 2 ? '_' : ' ' );
+        }
+
         write( 1, frame_buffer, width*height );
     }
 
-    printf("buhbye\n");
+    write(1, "Connection terminated.\n", 23);
 }
