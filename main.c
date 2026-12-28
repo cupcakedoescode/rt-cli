@@ -34,7 +34,8 @@ FsCzç¢VXµmPÞª±p3a¤æòóöhqùúüw$ÇZ&69SeôKøyûU
 
 #define MIN_FRAMETIME 16.6 // ~60fps
 
-#define MESSAGE_COUNT 10
+#define MESSAGE_SHOW 10
+#define MESSAGE_COUNT 100
 #define MESSAGE_LENGTH 128
 
 #define TOGGLE_DEBUG "$debug"
@@ -45,6 +46,8 @@ FsCzç¢VXµmPÞª±p3a¤æòóöhqùúüw$ÇZ&69SeôKøyûU
 // PROGRAM GOES HERE IDK
 
 int main ( int argc, char** argv ) {
+    setup_input(); // make getch() not freeze game
+
     // Game stuffs
     struct timespec frame_start, current_time;
     double uptime = 0.0, delta_time = 0.0;
@@ -54,22 +57,22 @@ int main ( int argc, char** argv ) {
     float fov = 110;
     bool dither = false;
     bool is_running = true;
-    bool show_console = false;
-    bool show_debug = true;
 
     // Player variables?
     vec3 cam_position = { 0, 0, -5 };
     vec3 cam_rotation = { 0, DEG_TO_RAD(0), 0 };
 
     // Debug
-    char last_key = -1;
-    char text[MESSAGE_LENGTH];
-    char text_save[MESSAGE_LENGTH];
-    char message[MESSAGE_COUNT][MESSAGE_LENGTH] = {};
-    int text_length = 0;
-    int text_pointer = 0;
-    int escape_sequence = 0;
-    int history_num = -1;
+    char last_key[16] = "";
+    bool show_console = false;
+    bool show_debug = true;
+
+    // Console
+    // log 0 is used to save current text when scrolling up through history
+    char console_logs[ MESSAGE_COUNT + 1 ][ MESSAGE_LENGTH ] = {};
+    int console_cursor = 0;
+    int console_seek = 0;
+
     double cursor_time = 0.0;
 
     // Main loop
@@ -93,139 +96,228 @@ int main ( int argc, char** argv ) {
         vec3 light = { -3, 3, -3 };
 
         // Input
-        char key = getch(&escape_sequence);
+        char key[16]; // TODO KEY_SIZE
+        getch(key, 16);
 
-        if ( key > 0 )
-            last_key = key;
+        if ( strcmp( key, "" ) ) {
+            memset( last_key, 0, 16 );
+            strcpy( last_key, key );
+        }
 
-        if ( key == 9 ) { // tab
+        if ( *key==9 ) { // tab
             show_console = !show_console;
         }
 
         if ( show_console ) {
-            if ( key != 0 && key != -1 )
-                cursor_time = 0;
-            else
+//            console_type(); // TODO
+            if ( !strcmp( key, "" ) ) // no key is being pressed!
                 cursor_time += delta_time;
-
-            if ( key == 27 ) { // esc
-                show_console = false;
-                memset(text, 0, text_length);
-                text_pointer = 0;
-                text_length = 0;
-                history_num = -1;
-            }
-            if ( key == 10 ) { // return
-                if ( strcmp( text, "" ) != 0 ) {
-                    if ( strcmp( text, TOGGLE_DEBUG ) == 0 )
-                        show_debug = !show_debug;
-                    else if ( strcmp( text, TOGGLE_DITHER ) == 0 )
-                        dither = !dither;
-
-                    for( int i = MESSAGE_COUNT - 1; i > 0; i-- )
-                        strcpy(message[i], message[i-1]);
-
-                    strcpy( message[0], text );
-                    memset( text, 0, text_length );
-                    text_pointer = 0;
-                    text_length = 0;
-                }
-                show_console = false;
-                history_num = -1;
-            }
-            else if ( key == -70 ) { // left arrow
-                text_pointer--;
-                history_num = -1;
-            }
-            else if ( key == -69 ) { // right arrow
-                text_pointer++;
-                history_num = -1;
-            }
-            else if ( key == -67 ) { // up arrow
-                for ( int i = history_num + 1; i < MESSAGE_COUNT; i++ ) {
-                    char buffer[MESSAGE_LENGTH];
-                    strcpy( buffer, text );
-                    memset( buffer + text_pointer, 0, text_length - text_pointer );
-
-                    if ( strcmp( message[i], "" ) != 0 && strstr( message[i], buffer ) ) {
-                        if ( history_num == -1 ) {
-                            memset( text_save, 0, strlen( text_save ) );
-                            strcpy( text_save, text );
-                        }
-
-                        memset( text, 0, text_length );
-                        strcpy( text, message[i] );
-                        text_length = strlen( message[i] );
-                        history_num = i;
-                        cursor_time = 0.5;
-                        break;
+            else {
+                // not up or down arrow = save history
+                if ( strcmp( key, "\x1b[A" ) && strcmp( key, "\x1b[B" ) ) {
+                    if ( console_seek != 0 ) {
+                        memset( console_logs[ 0 ], 0, strlen( console_logs[0] ) );
+                        strcpy( console_logs[ 0 ], console_logs[ console_seek ] );
+                        console_seek = 0;
                     }
-                }
-            }
-            else if ( key == -68 ) { // down arrow
-                if ( history_num == 0 ) {
-                    history_num = -1;
-                    memset( text, 0, text_length );
-                    strcpy( text, text_save );
-                    text_length = strlen( text_save );
+
+                    cursor_time = 0;
+                } else {
                     cursor_time = 0.5;
-                } else if ( history_num != -1 ) {
-                    for ( int i = history_num - 1; i >= 0; i-- ) {
+                }
 
-                        char buffer[MESSAGE_LENGTH];
-                        strcpy( buffer, text );
-                        memset( buffer + text_pointer, 0, text_length - text_pointer );
 
-                        if ( strcmp( message[i], "" ) != 0 && strstr( message[i], buffer ) ) {
-                            memset( text, 0, text_length );
-                            strcpy( text, message[i] );
-                            text_length = strlen( message[i] );
-                            history_num = i;
-                            cursor_time = 0.5;
-                            break;
+                if ( !strcmp( key, "\x1b" ) ) { // esc
+                    show_console = false;
+                    memset(console_logs[0], 0, strlen( console_logs[0] ));
+                    console_cursor = 0;
+                }
+                else if ( !strcmp ( key, "\n" ) ) { // return
+                    if ( strcmp( console_logs[0], "" ) != 0 ) {
+                        if ( strcmp( console_logs[0], TOGGLE_DEBUG ) == 0 )
+                            show_debug = !show_debug;
+                        else if ( strcmp( console_logs[0], TOGGLE_DITHER ) == 0 )
+                            dither = !dither;
+
+                        for( int i = MESSAGE_COUNT; i > 1; i-- )
+                            strcpy(console_logs[i], console_logs[i-1]);
+
+                        strcpy( console_logs[1], console_logs[0] );
+                        memset( console_logs[0], 0, strlen( console_logs[0] ) );
+                        console_cursor = 0;
+                    }
+                    show_console = false;
+                }
+                else if ( !strcmp ( key, "\x1b[D" ) ) { // left arrow
+                    if ( console_cursor > 0 )
+                        console_cursor--;
+                }
+                else if ( !strcmp ( key, "\x1b[C" ) ) { // right arrow
+                    if ( console_cursor < strlen( console_logs[0] ) )
+                        console_cursor++;
+                }
+                else if ( !strcmp ( key, "\x1b[1;5D" ) ) { // ctrl + left
+                    if ( console_cursor != 0 ) {
+                        console_cursor--;
+
+                        // loop until you find a character
+                        while ( console_logs[0][console_cursor] == ' ' && console_cursor > 0 ) {
+                            console_cursor--;
+                        }
+
+                        // loop until you find a space
+                        while ( console_logs[0][console_cursor] != ' ' && console_cursor > 0 ) {
+                            console_cursor--;
+                        }
+
+                        // advance 1 character so its right at the start of a word
+                        if ( console_logs[0][console_cursor] == ' ' )
+                            console_cursor++;
+                    }
+                }
+                else if ( !strcmp ( key, "\x1b[1;5C" ) ) { // ctrl + right
+                    int l = strlen( console_logs[0] );
+                    if ( console_cursor != l ) {
+                        console_cursor++;
+
+                        // loop until you find a character
+                        while ( console_logs[0][console_cursor] == ' ' && console_cursor < l ) {
+                            console_cursor++;
+                        }
+
+                        // loop until you find a space
+                        while ( console_logs[0][console_cursor] != ' ' && console_cursor < l ) {
+                            console_cursor++;
                         }
                     }
                 }
-            }
-            else if ( key == 127 ) { // backspace
-                if ( text_pointer != 0 ) {
-                    for( int i = text_pointer; i < text_length; i++ )
-                        text[i-1] = text[i];
+                else if ( !strcmp ( key, "\x1b[A" ) ) { // up arrow
+                    int l = strlen( console_logs[0] );
+                    bool found = false;
 
-                    text[ text_length-- - 1 ] = '\0';
-                    text_pointer--;
-                    history_num = -1;
+                    int i = console_seek + 1;
+                    while ( i < MESSAGE_COUNT + 1 && !found ) {
+                        char buffer[MESSAGE_LENGTH];
+                        strcpy( buffer, console_logs[0] );
+                        memset( buffer + console_cursor, 0, l - console_cursor );
+
+                        if ( strcmp( console_logs[i], "" ) != 0 && strstr( console_logs[i], buffer ) ) {
+                            console_seek = i;
+                            found = true;
+                        }
+
+                        i++;
+                    }
+                }
+                else if ( !strcmp ( key, "\x1b[B" ) ) { // down arrow
+                    int l = strlen( console_logs[0] );
+                    bool found = false;
+
+                    int i = console_seek - 1;
+                    while ( i >= 0 && !found ) {
+                        char buffer[MESSAGE_LENGTH];
+                        strcpy( buffer, console_logs[0] );
+                        memset( buffer + console_cursor, 0, l - console_cursor );
+
+                        if ( strcmp( console_logs[i], "" ) != 0 && strstr( console_logs[i], buffer ) ) {
+                            console_seek = i;
+                            found = true;
+                        }
+
+                        i--;
+                    }
+
+                    if ( !found )
+                        console_seek = 0;
+                }
+                else if ( !strcmp ( key, "\x1b7f" ) ) { // backspace
+                    int l = strlen( console_logs[0] );
+                    if ( console_cursor != 0 ) {
+                        for( int i = console_cursor; i < l; i++ )
+                            console_logs[0][i-1] = console_logs[0][i];
+
+                        console_logs[0][ l - 1 ] = 0;
+                        console_cursor--;
+                    }
+                }
+                else if ( !strcmp ( key, "\x1b[3~" ) ) { // del
+                    int l = strlen( console_logs[0] );
+                    if ( console_cursor != l ) {
+                        for( int i = console_cursor; i < l - 1; i++ )
+                            console_logs[0][ i ] = console_logs[0][ i+1 ];
+
+                        console_logs[0][ l - 1 ] = 0;
+                    }
+                }
+                else if ( !strcmp ( key, "\x8" ) ) { // ctrl + backspace
+                    int l = strlen( console_logs[0] );
+                    int r = 0;
+
+                    // loop until you find a character
+                    while ( ( console_logs[0][console_cursor] == ' ' || console_logs[0][console_cursor] == 0 ) && console_cursor > 0 ) {
+                        console_cursor--;
+                        r++;
+                    }
+
+                    // loop until you find a space
+                    while ( console_logs[0][console_cursor] != ' ' && console_cursor > 0 ) {
+                        console_cursor--;
+                        r++;
+                    }
+
+                    // pull everything in front of the cursor by r characters
+                    for( int i = console_cursor; i < l - r; i++ )
+                        console_logs[0][ i ] = console_logs[0][i + r];
+
+                    // remove the last r characters
+                    for( int i = l - 1; i >= l - r; i-- )
+                        console_logs[0][ i ] = 0;
+                }
+                else if ( !strcmp ( key, "\x1b[3;5~" ) ) { // ctrl + del
+                    int l = strlen( console_logs[0] );
+                    int r = 0;
+
+                    // loop until you find a character
+                    while ( console_logs[0][console_cursor + r] == ' ' && console_cursor + r < l ) {
+                        r++;
+                    }
+
+                    // loop until you find a space
+                    while ( console_logs[0][console_cursor + r] != ' ' && console_cursor + r < l ) {
+                        r++;
+                    }
+
+                    // loop until you find a character
+                    while ( console_logs[0][console_cursor + r] == ' ' && console_cursor + r < l ) {
+                        r++;
+                    }
+
+                    // pull stuff ahead of cursor
+                    for( int i = console_cursor; i < l - r; i++ )
+                        console_logs[0][ i ] = console_logs[0][i + r];
+
+                    // remove last characters
+                    for( int i = l - r; i < l; i++ )
+                        console_logs[0][ i ] = 0;
+                }
+                else if ( *key >= 32 && *key <= 126  ) { // from ' ' to '}'
+                    if ( strlen( console_logs[0] ) < MESSAGE_LENGTH - 1 ) { // 1 for '\0'
+                        int l = strlen( console_logs[0] );
+                        for( int i = l; i >= console_cursor + 1; i-- )
+                            console_logs[0][i] = console_logs[0][i-1];
+
+                        console_logs[0][ console_cursor++ ] = key[0];
+                    }
                 }
             }
-            else if ( key == 126 ) { // del
-                if ( text_pointer != text_length ) {
-                    for( int i = text_pointer; i < text_length - 1; i++ )
-                        text[i] = text[i+1];
-
-                    text[ text_length-- - 1 ] = '\0';
-                    history_num = -1;
-                }
-            }
-            if ( key >= 32 && key <= 122  ) { // space ~ z
-                text_length++;
-                for( int i = text_length - 1; i >= text_pointer + 1; i-- )
-                    text[i] = text[i-1];
-
-                text[ text_pointer++ ] = key;
-                history_num = -1;
-            }
-            if ( text_length < 0 )
-                text_length = 0;
-            if ( text_pointer < 0 )
-                text_pointer = 0;
-            if ( text_pointer > text_length )
-                text_pointer = text_length;
         }
         else // console off
         {
-            if ( key == 45 ) // -
+            if ( !strcmp ( key, "-" ) )
                 fov = fminf( fov + 5, 165 );
-            else if ( key == 61 ) // =
+
+
+            else if ( !strcmp ( key, "=" ) )
                 fov = fmaxf( 45, fov - 5 );
         }
 
@@ -268,13 +360,24 @@ int main ( int argc, char** argv ) {
                         // TODO can be > GRADIENT_LENGTH
                         double dot = fabs( vec3_dot( bounce.dir, cam_ray.hit.normal ) );
                         dot = fminf( dot, 1 );
-                        int max = GRADIENT_LENGTH - 1;
-                        float m = dot * max;
-                        int c = m;
 
-                        bool d = dither && ( x ^ y ) & !( (int)( m * 2 ) & 1 );
+                        char o;
+                        if ( dither ) {
+                            int max = GRADIENT_LENGTH - 1;
+                            float m = dot * max;
+                            int c = m;
 
-                        draw_pixel( frame_buffer, width, height, x, y, CHAR_GRADIENT[ c - d + 1 ] );
+                            bool d = ( x ^ y ) & !( (int)( m * 2 ) & 1 );
+
+                            o = CHAR_GRADIENT[ c - d + 1 ];
+                        } else {
+                            int max = GRADIENT_LENGTH - 1;
+                            int c = dot * max;
+
+                            o = CHAR_GRADIENT[ c + 1 ];
+                        }
+
+                        draw_pixel( frame_buffer, width, height, x, y, o );
                     }
                 }
             }
@@ -285,35 +388,39 @@ int main ( int argc, char** argv ) {
         delta_time = ( current_time.tv_sec - frame_start.tv_sec ) + (current_time.tv_nsec - frame_start.tv_nsec) / 1e9;
         double frame_time = delta_time;
 
-        if ( delta_time < MIN_FRAMETIME ) {
+        if ( delta_time * 1000 < MIN_FRAMETIME ) {
             usleep( 1000 * ( MIN_FRAMETIME - delta_time * 1000 ) );
 
             clock_gettime( CLOCK_MONOTONIC, &current_time );
             delta_time = ( current_time.tv_sec - frame_start.tv_sec ) + (current_time.tv_nsec - frame_start.tv_nsec) / 1e9;
         }
 
-            draw_string( frame_buffer, width, height, 0, 0, "[ %dFPS / %.2fms / %.2fms ] [ uptime = %.2fs ]", (int)(1 / delta_time), delta_time * 1000, frame_time * 1000, uptime );
         if ( show_debug ) {
+            draw_string( frame_buffer, width, height, 0, 0, "[ %dFPS / %.2fms / %.2fms ] [ uptime = %.2fs ]", (int)(1 / delta_time), delta_time * 1000, frame_time * 1000, uptime );
             draw_string( frame_buffer, width, height, 0, 1, "[ %.1f FOV ] [ w = %d, h = %d] [ ratio = %.2f ]", fov, width, height, (float)width/height/CHAR_RATIO );
-            draw_string( frame_buffer, width, height, 0, 2, "[ key = %d / %d ]", last_key, escape_sequence );
+            draw_string( frame_buffer, width, height, 0, 2, "[ key = \"%.2x%.2x%.2x%.2x%.2x%.2x\" ]", last_key[0], last_key[1], last_key[2], last_key[3], last_key[4], last_key[5] );
             draw_string( frame_buffer, width, height, 0, 3, "[ rot %f %f %f ]", cam_rotation.x, cam_rotation.y, cam_rotation.z );
             draw_string( frame_buffer, width, height, 0, 4, "[ dithering = %s ]", dither ? "on" : "off" );
         }
 
         if ( show_debug || show_console ) {
-            for ( int i = 0; i < MESSAGE_COUNT; i++ )
-                if ( strcmp( message[i], "" ) != 0 )
-                    draw_string( frame_buffer, width, height, 0, height - 3 - i, " > %s", message[i] );
+            for ( int i = 1; i < MESSAGE_SHOW + 1; i++ )
+                if ( strcmp( console_logs[i], "" ) != 0 )
+                    draw_string( frame_buffer, width, height, 0, height - 2 - i, " $%d %s", i, console_logs[i] );
         }
 
         if ( show_console ) {
-            char* txt = text;
-            if (text_length > width - 6)
-                txt = text + text_length - width + 6;
-            draw_string( frame_buffer, width, height, 0, height - 1, " > %s", txt );
+            char* t = console_logs[console_seek];
+            int c = console_cursor + 3;
+            if (strlen( console_logs[0] ) > width - 6) { // TODO
+                t = console_logs[0] + strlen( console_logs[0] ) - width + 6 - (strlen( console_logs[0] )-console_cursor);
+                c = width - 3;
+            }
+
+            draw_string( frame_buffer, width, height, 0, height - 1, " > %s", t );
 
             if ( (int)( cursor_time * 2 ) % 2 == 0 )
-                draw_pixel( frame_buffer, width, height, text_pointer + 3, height - 1, '_' );
+                draw_pixel( frame_buffer, width, height, c, height - 1, '_' );
         }
 
         write( 1, frame_buffer, width*height );
