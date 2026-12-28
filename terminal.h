@@ -8,6 +8,8 @@
 #include <termios.h>   // "real time" input
 #include <string.h>    // memset
 
+#define KEY_MAX_SIZE 8
+
 void get_window_size ( int* width, int* height );
 
 void setup_input();
@@ -16,6 +18,9 @@ void getch( char* key, int size );
 
 void draw_pixel ( char* frame_buffer, const int width, const int height, const int x, const int y, const char c );
 
-void draw_string ( char* frame_buffer, const int width, const int height, const int x, const int y, char* in, ... );
+// returns how many lines it drew
+int draw_string ( char* frame_buffer, const int width, const int height, const int x, const int y, const int max_x, bool wrap_text, char* in, ... );
+
+void stamp_buffer ( char* dest_buffer, const int width, const int height, const int x, const int y, const int chars, const char* in_buffer );
 
 #endif
