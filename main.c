@@ -34,9 +34,11 @@ FsCzç¢VXµmPÞª±p3a¤æòóöhqùúüw$ÇZ&69SeôKøyûU
 
 #define MIN_FRAMETIME 16.6 // ~60fps
 
-#define MESSAGE_SHOW 10
-#define MESSAGE_COUNT 100
-#define MESSAGE_LENGTH 128
+#define CONSOLE_VISIBLE_LOGS 10
+#define CONSOLE_LOGS_HISTORY 100
+#define CONSOLE_MAX_LINE 128
+
+#define KEY_MAX_SIZE 16
 
 #define TOGGLE_DEBUG "$debug"
 #define TOGGLE_DITHER "$dither"
@@ -63,13 +65,13 @@ int main ( int argc, char** argv ) {
     vec3 cam_rotation = { 0, DEG_TO_RAD(0), 0 };
 
     // Debug
-    char last_key[16] = "";
+    char last_key[KEY_MAX_SIZE] = "";
     bool show_console = false;
     bool show_debug = true;
 
     // Console
     // log 0 is used to save current text when scrolling up through history
-    char console_logs[ MESSAGE_COUNT + 1 ][ MESSAGE_LENGTH ] = {};
+    char console_logs[ CONSOLE_LOGS_HISTORY + 1 ][ CONSOLE_MAX_LINE ] = {};
     int console_cursor = 0;
     int console_seek = 0;
 
@@ -96,11 +98,11 @@ int main ( int argc, char** argv ) {
         vec3 light = { -3, 3, -3 };
 
         // Input
-        char key[16]; // TODO KEY_SIZE
-        getch(key, 16);
+        char key[ KEY_MAX_SIZE ];
+        getch( key, KEY_MAX_SIZE );
 
         if ( strcmp( key, "" ) ) {
-            memset( last_key, 0, 16 );
+            memset( last_key, 0, KEY_MAX_SIZE );
             strcpy( last_key, key );
         }
 
@@ -139,7 +141,7 @@ int main ( int argc, char** argv ) {
                         else if ( strcmp( console_logs[0], TOGGLE_DITHER ) == 0 )
                             dither = !dither;
 
-                        for( int i = MESSAGE_COUNT; i > 1; i-- )
+                        for( int i = CONSOLE_LOGS_HISTORY; i > 1; i-- )
                             strcpy(console_logs[i], console_logs[i-1]);
 
                         strcpy( console_logs[1], console_logs[0] );
@@ -161,17 +163,17 @@ int main ( int argc, char** argv ) {
                         console_cursor--;
 
                         // loop until you find a character
-                        while ( console_logs[0][console_cursor] == ' ' && console_cursor > 0 ) {
+                        while ( console_logs[0][ console_cursor ] == ' ' && console_cursor > 0 ) {
                             console_cursor--;
                         }
 
                         // loop until you find a space
-                        while ( console_logs[0][console_cursor] != ' ' && console_cursor > 0 ) {
+                        while ( console_logs[0][ console_cursor ] != ' ' && console_cursor > 0 ) {
                             console_cursor--;
                         }
 
                         // advance 1 character so its right at the start of a word
-                        if ( console_logs[0][console_cursor] == ' ' )
+                        if ( console_logs[0][ console_cursor ] == ' ' )
                             console_cursor++;
                     }
                 }
@@ -181,12 +183,12 @@ int main ( int argc, char** argv ) {
                         console_cursor++;
 
                         // loop until you find a character
-                        while ( console_logs[0][console_cursor] == ' ' && console_cursor < l ) {
+                        while ( console_logs[0][ console_cursor ] == ' ' && console_cursor < l ) {
                             console_cursor++;
                         }
 
                         // loop until you find a space
-                        while ( console_logs[0][console_cursor] != ' ' && console_cursor < l ) {
+                        while ( console_logs[0][ console_cursor ] != ' ' && console_cursor < l ) {
                             console_cursor++;
                         }
                     }
@@ -196,8 +198,8 @@ int main ( int argc, char** argv ) {
                     bool found = false;
 
                     int i = console_seek + 1;
-                    while ( i < MESSAGE_COUNT + 1 && !found ) {
-                        char buffer[MESSAGE_LENGTH];
+                    while ( i < CONSOLE_LOGS_HISTORY + 1 && !found ) {
+                        char buffer[CONSOLE_MAX_LINE];
                         strcpy( buffer, console_logs[0] );
                         memset( buffer + console_cursor, 0, l - console_cursor );
 
@@ -215,7 +217,7 @@ int main ( int argc, char** argv ) {
 
                     int i = console_seek - 1;
                     while ( i >= 0 && !found ) {
-                        char buffer[MESSAGE_LENGTH];
+                        char buffer[CONSOLE_MAX_LINE];
                         strcpy( buffer, console_logs[0] );
                         memset( buffer + console_cursor, 0, l - console_cursor );
 
@@ -234,7 +236,7 @@ int main ( int argc, char** argv ) {
                     int l = strlen( console_logs[0] );
                     if ( console_cursor != 0 ) {
                         for( int i = console_cursor; i < l; i++ )
-                            console_logs[0][i-1] = console_logs[0][i];
+                            console_logs[0][ i - 1 ] = console_logs[0][ i ];
 
                         console_logs[0][ l - 1 ] = 0;
                         console_cursor--;
@@ -254,20 +256,20 @@ int main ( int argc, char** argv ) {
                     int r = 0;
 
                     // loop until you find a character
-                    while ( ( console_logs[0][console_cursor] == ' ' || console_logs[0][console_cursor] == 0 ) && console_cursor > 0 ) {
+                    while ( ( console_logs[0][ console_cursor ] == ' ' || console_logs[0][ console_cursor ] == 0 ) && console_cursor > 0 ) {
                         console_cursor--;
                         r++;
                     }
 
                     // loop until you find a space
-                    while ( console_logs[0][console_cursor] != ' ' && console_cursor > 0 ) {
+                    while ( console_logs[0][ console_cursor ] != ' ' && console_cursor > 0 ) {
                         console_cursor--;
                         r++;
                     }
 
                     // pull everything in front of the cursor by r characters
                     for( int i = console_cursor; i < l - r; i++ )
-                        console_logs[0][ i ] = console_logs[0][i + r];
+                        console_logs[0][ i ] = console_logs[0][ i + r ];
 
                     // remove the last r characters
                     for( int i = l - 1; i >= l - r; i-- )
@@ -278,33 +280,33 @@ int main ( int argc, char** argv ) {
                     int r = 0;
 
                     // loop until you find a character
-                    while ( console_logs[0][console_cursor + r] == ' ' && console_cursor + r < l ) {
+                    while ( console_logs[0][ console_cursor + r ] == ' ' && console_cursor + r < l ) {
                         r++;
                     }
 
                     // loop until you find a space
-                    while ( console_logs[0][console_cursor + r] != ' ' && console_cursor + r < l ) {
+                    while ( console_logs[0][ console_cursor + r ] != ' ' && console_cursor + r < l ) {
                         r++;
                     }
 
                     // loop until you find a character
-                    while ( console_logs[0][console_cursor + r] == ' ' && console_cursor + r < l ) {
+                    while ( console_logs[0][ console_cursor + r ] == ' ' && console_cursor + r < l ) {
                         r++;
                     }
 
                     // pull stuff ahead of cursor
                     for( int i = console_cursor; i < l - r; i++ )
-                        console_logs[0][ i ] = console_logs[0][i + r];
+                        console_logs[0][ i ] = console_logs[0][ i + r ];
 
                     // remove last characters
                     for( int i = l - r; i < l; i++ )
                         console_logs[0][ i ] = 0;
                 }
                 else if ( *key >= 32 && *key <= 126  ) { // from ' ' to '}'
-                    if ( strlen( console_logs[0] ) < MESSAGE_LENGTH - 1 ) { // 1 for '\0'
+                    if ( strlen( console_logs[0] ) < CONSOLE_MAX_LINE - 1 ) { // 1 for '\0'
                         int l = strlen( console_logs[0] );
                         for( int i = l; i >= console_cursor + 1; i-- )
-                            console_logs[0][i] = console_logs[0][i-1];
+                            console_logs[0][i] = console_logs[0][ i-1 ];
 
                         console_logs[0][ console_cursor++ ] = key[0];
                     }
@@ -404,7 +406,7 @@ int main ( int argc, char** argv ) {
         }
 
         if ( show_debug || show_console ) {
-            for ( int i = 1; i < MESSAGE_SHOW + 1; i++ )
+            for ( int i = 1; i < CONSOLE_VISIBLE_LOGS + 1; i++ )
                 if ( strcmp( console_logs[i], "" ) != 0 )
                     draw_string( frame_buffer, width, height, 0, height - 2 - i, " $%d %s", i, console_logs[i] );
         }
