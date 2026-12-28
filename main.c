@@ -2,18 +2,12 @@
 #include <stdio.h>     // sprintf()
 #include <time.h>      // clock_gettime()
 #include <unistd.h>    // usleep()
-#include <string.h>    // memset()
+#include <string.h>    // memset() / strcmp()
 
 #include "vec3.h"
 #include "ray.h"
 #include "sphere.h"
 #include "terminal.h"
-
-#define CHAR_RATIO 2
-
-#define DEG_TO_RAD(d) ((float) d / 180 * 3.14159265358979)
-
-#define RAY_PUSH_OUT 1e-5
 
 /*
 Monocraft font characters sorted by brightness (divided into 9 levels)
@@ -28,26 +22,33 @@ FsCzç¢VXµmPÞª±p3a¤æòóöhqùúüw$ÇZ&69SeôKøyûU
 Ø¾©®
 */
 
+#define CHAR_RATIO 2
 #define BG_CHAR ' '
 #define CHAR_GRADIENT ".:/?k38#"
 #define GRADIENT_LENGTH 8 // strlen( CHAR_GRADIENT )
+
+#define DEG_TO_RAD(d) ((float) d / 180 * 3.14159265358979)
+
+#define RAY_PUSH_OUT 1e-5
 
 #define MIN_FRAMETIME 16.6 // ~60fps
 
 #define CONSOLE_VISIBLE_LOGS 10
 #define CONSOLE_LOGS_HISTORY 100
 #define CONSOLE_MAX_LINE 128
-
 #define KEY_MAX_SIZE 16
 
 #define TOGGLE_DEBUG "$debug"
 #define TOGGLE_DITHER "$dither"
 
-// COPIED THIS FROM MY OTHER LIL PROJECT IDK
+struct console {
+    char logs[CONSOLE_LOGS_HISTORY + 1][CONSOLE_MAX_LINE];
+    int cursor, seek;
+    double cursor_time;
+    bool open;
+};
 
-// PROGRAM GOES HERE IDK
-
-int main ( int argc, char** argv ) {
+int main ( ) {
     setup_input(); // make getch() not freeze game
 
     // Game stuffs
@@ -71,6 +72,7 @@ int main ( int argc, char** argv ) {
 
     // Console
     // log 0 is used to save current text when scrolling up through history
+    struct console console;
     char console_logs[ CONSOLE_LOGS_HISTORY + 1 ][ CONSOLE_MAX_LINE ] = {};
     int console_cursor = 0;
     int console_seek = 0;
@@ -102,7 +104,7 @@ int main ( int argc, char** argv ) {
         getch( key, KEY_MAX_SIZE );
 
         if ( strcmp( key, "" ) ) {
-            memset( last_key, 0, KEY_MAX_SIZE );
+            memset( last_key, '\0', KEY_MAX_SIZE );
             strcpy( last_key, key );
         }
 
@@ -111,55 +113,60 @@ int main ( int argc, char** argv ) {
         }
 
         if ( show_console ) {
-//            console_type(); // TODO
-            if ( !strcmp( key, "" ) ) // no key is being pressed!
+
+            if ( !strcmp( key, "" ) ) { // no key is being pressed!
                 cursor_time += delta_time;
+            }
             else {
-                // not up or down arrow = save history
-                if ( strcmp( key, "\x1b[A" ) && strcmp( key, "\x1b[B" ) ) {
+                const int l = strlen( console_logs[0] );
+                cursor_time = 0;
+                // up or down arrow = hide cursor
+                if ( !strcmp( key, "\x1b[A" ) || !strcmp( key, "\x1b[B" ) ) {
+                    cursor_time = 0.5;
+                }
+                // not up or down arrow = save history (and show cursor)
+                else {
                     if ( console_seek != 0 ) {
-                        memset( console_logs[ 0 ], 0, strlen( console_logs[0] ) );
+                        memset( console_logs[ 0 ], '\0', l );
                         strcpy( console_logs[ 0 ], console_logs[ console_seek ] );
                         console_seek = 0;
                     }
 
-                    cursor_time = 0;
-                } else {
-                    cursor_time = 0.5;
                 }
 
 
                 if ( !strcmp( key, "\x1b" ) ) { // esc
                     show_console = false;
-                    memset(console_logs[0], 0, strlen( console_logs[0] ));
+                    memset(console_logs[0], '\0', l );
                     console_cursor = 0;
                 }
-                else if ( !strcmp ( key, "\n" ) ) { // return
-                    if ( strcmp( console_logs[0], "" ) != 0 ) {
-                        if ( strcmp( console_logs[0], TOGGLE_DEBUG ) == 0 )
+                else if ( !strcmp( key, "\n" ) ) { // return
+                    if ( l != 0 ) { // strcmp( console_logs[0], "" )
+                        if ( !strcmp( console_logs[0], TOGGLE_DEBUG ) )
                             show_debug = !show_debug;
-                        else if ( strcmp( console_logs[0], TOGGLE_DITHER ) == 0 )
+                        else if ( !strcmp( console_logs[0], TOGGLE_DITHER ) )
                             dither = !dither;
 
                         for( int i = CONSOLE_LOGS_HISTORY; i > 1; i-- )
                             strcpy(console_logs[i], console_logs[i-1]);
 
                         strcpy( console_logs[1], console_logs[0] );
-                        memset( console_logs[0], 0, strlen( console_logs[0] ) );
+                        memset( console_logs[0], '\0', l );
                         console_cursor = 0;
                     }
                     show_console = false;
                 }
-                else if ( !strcmp ( key, "\x1b[D" ) ) { // left arrow
+                else if ( !strcmp( key, "\x1b[D" ) ) { // left arrow
                     if ( console_cursor > 0 )
                         console_cursor--;
                 }
-                else if ( !strcmp ( key, "\x1b[C" ) ) { // right arrow
-                    if ( console_cursor < strlen( console_logs[0] ) )
+                else if ( !strcmp( key, "\x1b[C" ) ) { // right arrow
+                    if ( console_cursor < l )
                         console_cursor++;
                 }
-                else if ( !strcmp ( key, "\x1b[1;5D" ) ) { // ctrl + left
+                else if ( !strcmp( key, "\x1b[1;5D" ) ) { // ctrl + left
                     if ( console_cursor != 0 ) {
+                        const int c = console_cursor;
                         console_cursor--;
 
                         // loop until you find a character
@@ -173,12 +180,11 @@ int main ( int argc, char** argv ) {
                         }
 
                         // advance 1 character so its right at the start of a word
-                        if ( console_logs[0][ console_cursor ] == ' ' )
+                        if ( console_logs[0][ console_cursor ] == ' ' && console_logs[0][ console_cursor + 1 ] != ' ' && console_cursor != c-1  )
                             console_cursor++;
                     }
                 }
-                else if ( !strcmp ( key, "\x1b[1;5C" ) ) { // ctrl + right
-                    int l = strlen( console_logs[0] );
+                else if ( !strcmp( key, "\x1b[1;5C" ) ) { // ctrl + right
                     if ( console_cursor != l ) {
                         console_cursor++;
 
@@ -193,17 +199,22 @@ int main ( int argc, char** argv ) {
                         }
                     }
                 }
-                else if ( !strcmp ( key, "\x1b[A" ) ) { // up arrow
-                    int l = strlen( console_logs[0] );
+                else if ( !strcmp( key, "\x01" ) ) {
+                    console_cursor = 0;
+                }
+                else if ( !strcmp( key, "\x05" ) ) {
+                    console_cursor = l;
+                }
+                else if ( !strcmp( key, "\x1b[A" ) ) { // up arrow
                     bool found = false;
 
                     int i = console_seek + 1;
                     while ( i < CONSOLE_LOGS_HISTORY + 1 && !found ) {
                         char buffer[CONSOLE_MAX_LINE];
                         strcpy( buffer, console_logs[0] );
-                        memset( buffer + console_cursor, 0, l - console_cursor );
+                        memset( buffer + console_cursor, '\0', l - console_cursor );
 
-                        if ( strcmp( console_logs[i], "" ) != 0 && strstr( console_logs[i], buffer ) ) {
+                        if ( strcmp( console_logs[i], "" ) && strstr( console_logs[i], buffer ) ) {
                             console_seek = i;
                             found = true;
                         }
@@ -211,17 +222,16 @@ int main ( int argc, char** argv ) {
                         i++;
                     }
                 }
-                else if ( !strcmp ( key, "\x1b[B" ) ) { // down arrow
-                    int l = strlen( console_logs[0] );
+                else if ( !strcmp( key, "\x1b[B" ) ) { // down arrow
                     bool found = false;
 
                     int i = console_seek - 1;
                     while ( i >= 0 && !found ) {
                         char buffer[CONSOLE_MAX_LINE];
                         strcpy( buffer, console_logs[0] );
-                        memset( buffer + console_cursor, 0, l - console_cursor );
+                        memset( buffer + console_cursor, '\0', l - console_cursor );
 
-                        if ( strcmp( console_logs[i], "" ) != 0 && strstr( console_logs[i], buffer ) ) {
+                        if ( strcmp( console_logs[i], "" ) && strstr( console_logs[i], buffer ) ) {
                             console_seek = i;
                             found = true;
                         }
@@ -232,8 +242,7 @@ int main ( int argc, char** argv ) {
                     if ( !found )
                         console_seek = 0;
                 }
-                else if ( !strcmp ( key, "\x1b7f" ) ) { // backspace
-                    int l = strlen( console_logs[0] );
+                else if ( !strcmp( key, "\x7f" ) ) { // backspace
                     if ( console_cursor != 0 ) {
                         for( int i = console_cursor; i < l; i++ )
                             console_logs[0][ i - 1 ] = console_logs[0][ i ];
@@ -242,8 +251,7 @@ int main ( int argc, char** argv ) {
                         console_cursor--;
                     }
                 }
-                else if ( !strcmp ( key, "\x1b[3~" ) ) { // del
-                    int l = strlen( console_logs[0] );
+                else if ( !strcmp( key, "\x1b[3~" ) ) { // del
                     if ( console_cursor != l ) {
                         for( int i = console_cursor; i < l - 1; i++ )
                             console_logs[0][ i ] = console_logs[0][ i+1 ];
@@ -251,32 +259,39 @@ int main ( int argc, char** argv ) {
                         console_logs[0][ l - 1 ] = 0;
                     }
                 }
-                else if ( !strcmp ( key, "\x8" ) ) { // ctrl + backspace
-                    int l = strlen( console_logs[0] );
-                    int r = 0;
-
-                    // loop until you find a character
-                    while ( ( console_logs[0][ console_cursor ] == ' ' || console_logs[0][ console_cursor ] == 0 ) && console_cursor > 0 ) {
+                else if ( !strcmp( key, "\x8" ) ) { // ctrl + backspace
+                    if ( console_cursor > 0 ) {
+                        const int c = console_cursor;
+                        int r = 1;
                         console_cursor--;
-                        r++;
+
+                        // loop until you find a character
+                        while ( ( console_logs[0][ console_cursor ] == ' ' || console_logs[0][ console_cursor ] == 0 ) && console_cursor > 0 ) {
+                            console_cursor--;
+                            r++;
+                        }
+
+                        // loop until you find a space
+                        while ( console_logs[0][ console_cursor ] != ' ' && console_cursor > 0 ) {
+                            console_cursor--;
+                            r++;
+                        }
+
+                        if ( console_logs[0][ console_cursor ] == ' ' && console_logs[0][ console_cursor + 1 ] != ' ' && console_cursor != c-1  ) {
+                            console_cursor++;
+                            r--;
+                        }
+
+                        // pull everything in front of the cursor by r characters
+                        for( int i = console_cursor; i < l - r; i++ )
+                            console_logs[0][ i ] = console_logs[0][ i + r ];
+
+                        // remove the last r characters
+                        for( int i = l - 1; i >= l - r; i-- )
+                            console_logs[0][ i ] = 0;
                     }
-
-                    // loop until you find a space
-                    while ( console_logs[0][ console_cursor ] != ' ' && console_cursor > 0 ) {
-                        console_cursor--;
-                        r++;
-                    }
-
-                    // pull everything in front of the cursor by r characters
-                    for( int i = console_cursor; i < l - r; i++ )
-                        console_logs[0][ i ] = console_logs[0][ i + r ];
-
-                    // remove the last r characters
-                    for( int i = l - 1; i >= l - r; i-- )
-                        console_logs[0][ i ] = 0;
                 }
-                else if ( !strcmp ( key, "\x1b[3;5~" ) ) { // ctrl + del
-                    int l = strlen( console_logs[0] );
+                else if ( !strcmp( key, "\x1b[3;5~" ) ) { // ctrl + del
                     int r = 0;
 
                     // loop until you find a character
@@ -303,8 +318,7 @@ int main ( int argc, char** argv ) {
                         console_logs[0][ i ] = 0;
                 }
                 else if ( *key >= 32 && *key <= 126  ) { // from ' ' to '}'
-                    if ( strlen( console_logs[0] ) < CONSOLE_MAX_LINE - 1 ) { // 1 for '\0'
-                        int l = strlen( console_logs[0] );
+                    if ( l < CONSOLE_MAX_LINE - 1 ) { // 1 for '\0'
                         for( int i = l; i >= console_cursor + 1; i-- )
                             console_logs[0][i] = console_logs[0][ i-1 ];
 
@@ -315,11 +329,11 @@ int main ( int argc, char** argv ) {
         }
         else // console off
         {
-            if ( !strcmp ( key, "-" ) )
+            if ( !strcmp( key, "-" ) )
                 fov = fminf( fov + 5, 165 );
 
 
-            else if ( !strcmp ( key, "=" ) )
+            else if ( !strcmp( key, "=" ) )
                 fov = fmaxf( 45, fov - 5 );
         }
 
@@ -342,7 +356,8 @@ int main ( int argc, char** argv ) {
 
                 ray cam_ray = {
                     cam_position,
-                    dir
+                    dir,
+                    {} // hit is the return value
                 };
 
                 if ( ray_intersects( &cam_ray, object ) ) {
@@ -407,14 +422,15 @@ int main ( int argc, char** argv ) {
 
         if ( show_debug || show_console ) {
             for ( int i = 1; i < CONSOLE_VISIBLE_LOGS + 1; i++ )
-                if ( strcmp( console_logs[i], "" ) != 0 )
+                if ( strcmp( console_logs[i], "" ) )
                     draw_string( frame_buffer, width, height, 0, height - 2 - i, " $%d %s", i, console_logs[i] );
         }
 
         if ( show_console ) {
+            const int l = strlen( console_logs[0] );
             char* t = console_logs[console_seek];
             int c = console_cursor + 3;
-            if (strlen( console_logs[0] ) > width - 6) { // TODO
+            if ( l > width - 6) { // TODO
                 t = console_logs[0] + strlen( console_logs[0] ) - width + 6 - (strlen( console_logs[0] )-console_cursor);
                 c = width - 3;
             }
