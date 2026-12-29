@@ -46,13 +46,16 @@ int draw_string ( const int width, const int height, char buffer[ height ][ widt
     vsnprintf( str, MAX_STRING_DRAW_SIZE, in, args );
 
     int px = x, py = y;
-    for ( int i = 0; str[i] != '\0'; i++) {
-        if ( str[i] == '\n' || ( wrap_text && px >= max_x ) ) {
+    for ( int i = 0; str[ i ] != '\0'; i++) {
+        if ( str[ i ] == '\n' || ( wrap_text && px >= max_x ) ) {
             py++;
             px = x;
+
+            if ( str[ i ] == '\n' )
+                continue;
         }
 
-        if ( str[i] == '\t' ) {
+        if ( str[ i ] == '\t' ) {
             px = ( px / 8 + 1 ) * 8;
         }
         else {

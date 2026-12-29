@@ -22,13 +22,20 @@
 #define MIN_FRAMETIME 16.6 // ~60fps
 
 // Console display
-#define CONSOLE_PADDING 3
+#define CONSOLE_PADDING_RIGHT 3
 #define CONSOLE_PADDING_LEFT 1
 #define CONSOLE_PADDING_BOTTOM 1
+
 #define CONSOLE_SUGGESTION_PADDING_BOTTOM 2
+
 #define CONSOLE_CURSOR_PADDING 9
+
 #define CONSOLE_VISIBLE_LOGS 10
+#define CONSOLE_VISIBLE_LOGS_OPEN 20
+
 #define CONSOLE_LOG_PADDING_RIGHT 24
+#define CONSOLE_LOG_PADDING_RIGHT_OPEN 3
+
 #define CONSOLE_LOG_PADDING_BOTTOM 1
 #define CONSOLE_LOG_PADDING_BOTTOM_OPEN 2
 
@@ -208,8 +215,8 @@ int main ( ) {
         // Logs
         if ( options.show_debug || console.open ) {
             int y = height-1 - ( console.open ? CONSOLE_LOG_PADDING_BOTTOM_OPEN : CONSOLE_LOG_PADDING_BOTTOM );
-            const int max_x = width - CONSOLE_LOG_PADDING_RIGHT - 3;
-            const int top = y - CONSOLE_VISIBLE_LOGS;
+            const int max_x = width - ( console.open ? CONSOLE_LOG_PADDING_RIGHT_OPEN : CONSOLE_LOG_PADDING_RIGHT );
+            const int top = y - ( console.open ? CONSOLE_VISIBLE_LOGS_OPEN : CONSOLE_VISIBLE_LOGS );
 
             for ( int i = 0; i <= CONSOLE_LOGS_HISTORY; i++ ) {
                 if ( *console.logs[i] == '\0' )
@@ -227,15 +234,15 @@ int main ( ) {
         // Console
         if ( console.open ) {
             char* text = console.commands[console.seek];
-            int cursor = ( console.seek == 0 ? console.cursor : (int)strlen(text) ) + CONSOLE_PADDING;
+            int cursor = ( console.seek == 0 ? console.cursor : (int)strlen(text) ) + CONSOLE_PADDING_RIGHT;
 
-            const int max = width - CONSOLE_PADDING_LEFT - CONSOLE_PADDING - CONSOLE_CURSOR_PADDING;
+            const int max = width - CONSOLE_PADDING_LEFT - CONSOLE_PADDING_RIGHT - CONSOLE_CURSOR_PADDING;
             if ( cursor > max ) {
                 text = text + cursor - max;
                 cursor = max;
             }
 
-            draw_string( width, height, out_buffer, CONSOLE_PADDING_LEFT, height-1 - CONSOLE_PADDING_BOTTOM, width - CONSOLE_PADDING, false, "%s %s", console.seek == 0 ? ">" : "~" , text );
+            draw_string( width, height, out_buffer, CONSOLE_PADDING_LEFT, height-1 - CONSOLE_PADDING_BOTTOM, width - CONSOLE_PADDING_RIGHT, false, "%s %s", console.seek == 0 ? ">" : "~" , text );
             if ( (int)( console.cursor_time * 2 ) % 2 == 0 )
                 out_buffer[ height-1 - CONSOLE_PADDING_BOTTOM ][ cursor + CONSOLE_PADDING_LEFT - 1 ] = '_';
 
@@ -246,7 +253,7 @@ int main ( ) {
 
                 const char* suggestion = suggest_command( command );
                 if ( *suggestion != '\0' )
-                    draw_string( width, height, out_buffer, CONSOLE_PADDING_LEFT + 2, height-1 - CONSOLE_SUGGESTION_PADDING_BOTTOM, width - CONSOLE_PADDING, false, "*%s", suggestion );
+                    draw_string( width, height, out_buffer, CONSOLE_PADDING_LEFT + 2, height-1 - CONSOLE_SUGGESTION_PADDING_BOTTOM, width - CONSOLE_PADDING_RIGHT, false, "*%s", suggestion );
             }
         }
 

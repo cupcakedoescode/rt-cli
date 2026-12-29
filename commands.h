@@ -12,6 +12,6 @@ struct options {
 
 void read_command( const char* command, struct options* options, struct console* console );
 
-const char* suggest_command( const char* console );
+char* suggest_command( char* console );
 
 #endif
