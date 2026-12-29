@@ -176,10 +176,15 @@ int main ( ) {
                 color p = frame_buffer[ y ][ x ];
 
                 if ( p.a != 0 ) {
-                    int max = GRADIENT_LENGTH - 1;
-                    int c = p.r * max / 255;
+                    if ( options.enable_dither ) {
 
-                    out_buffer[ y ][ x ] = CHAR_GRADIENT[ c ];
+                    }
+                    else {
+                        int max = GRADIENT_LENGTH - 1;
+                        int c = p.r * max / 255;
+
+                        out_buffer[ y ][ x ] = CHAR_GRADIENT[ c ];
+                    }
                 }
             }
         }

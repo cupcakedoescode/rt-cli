@@ -6,12 +6,12 @@
 #include "commands.h"
 #include "console.h"
 
+#define COMMAND_PREFIX '$'
 #define HELP_FORMAT " !%s - %s\n"
+#define STUFF_TODO "scroll up/down on the console,\naccept command suggestionsn\nimplement bayer dithering\nsupport multiple-object ray intersection\npolygon ray intersection"
 
 #define MIN_FOV 10.0
 #define MAX_FOV 170.0
-
-#define COMMAND_PREFIX '$'
 
 struct command {
     char* command;
@@ -25,6 +25,7 @@ enum {
     CHANGE_FOV,
     CLEAR,
     TERMINATE,
+    TODO,
 
     NUM_COMMANDS
 };
@@ -35,7 +36,8 @@ struct command commands[] = {
     [ TOGGLE_DITHER ] = { "dither", "toggles bayer dithering on the rendered image" },
     [ CHANGE_FOV ] = { "fov %f", "changes fov to the given value, clamped between 10 and 170 degrees" },
     [ CLEAR ] = { "clear", "clears the logs from the console (but not the commands)" },
-    [ TERMINATE ] = { "exit", "stops the execution of the program" }
+    [ TERMINATE ] = { "exit", "stops the execution of the program" },
+    [ TODO ] = { "todo", "i have shit to do dont i?" }
 };
 
 void read_command( const char* command, struct options* options, struct console* console ) {
@@ -75,6 +77,9 @@ void read_command( const char* command, struct options* options, struct console*
         options->is_running = false;
 
         console_log( console, "!connection terminated" );
+    }
+    else if ( !strcmp( command, commands[ TODO ].command ) ) {
+        console_log( console, STUFF_TODO );
     }
     else {
         console_log(console, "!invalid or incomplete command");
