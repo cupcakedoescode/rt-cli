@@ -1,5 +1,4 @@
 #include <math.h>      // sqrtf() / tanf()
-#include <stdio.h>     // sprintf()
 #include <time.h>      // clock_gettime()
 #include <unistd.h>    // usleep()
 #include <string.h>    // memset() / strcmp()
@@ -9,6 +8,7 @@
 #include "sphere.h"
 #include "terminal.h"
 #include "console.h"
+#include "options.h"
 
 // Style
 #define CHAR_RATIO 2
@@ -27,11 +27,6 @@
 #define CONSOLE_PADDING 3
 #define CONSOLE_CURSOR_PADDING 9
 
-// Console commands
-#define TOGGLE_DEBUG "$debug"
-#define TOGGLE_DITHER "$dither"
-#define TERMINATE "$exit"
-
 int main ( ) {
     setup_input(); // make getch() not freeze game
 
@@ -39,32 +34,33 @@ int main ( ) {
     struct timespec frame_start, current_time;
     double uptime = 0.0, delta_time = 0.0;
     int width, height;
-
-    // Thingies I'm gonna put in the options menu
-    float fov = 110;
-    bool dither = false;
-    bool is_running = true;
+    struct options options = {
+        .show_debug = true,
+        .enable_dither = false,
+        .is_running = true,
+        .fov = 100,
+    };
 
     // Player variables?
-    vec3 cam_position = { 0, 0, -10 };
+    vec3 cam_position = { 0, 0.5, -10 };
     vec3 cam_rotation = { 0, DEG_TO_RAD(0), 0 };
 
     // Debug
     char last_key[KEY_MAX_SIZE] = "";
-    bool show_debug = false;
 
     // Console
-    // log 0 is used to save current text when scrolling up through history
     struct console console = {
-        { },  // console.logs[][]
-        0, 0, // console.cursor / console.seek
-        0.0,   // console.cursor_time
-        false // console.open
+        .logs = {},
+        .commands = {},
+        .cursor = 0,
+        .seek = 0,
+        .cursor_time = 0,
+        .open = false,
     };
 
     // Main loop
     write( 1, "\x1b[2J", 5 ); // clear screen
-    while ( is_running ) {
+    while ( options.is_running ) {
         // Set up write stuffs
         write( 1, "\x1b[H", 4 ); // clear screen but different
         get_window_size( &width, &height );
@@ -87,40 +83,27 @@ int main ( ) {
         getch( key, KEY_MAX_SIZE );
 
         if ( console.open ) {
-//            do {
-                if ( console_update( &console, key, delta_time ) ) {
-                    if ( !strcmp( console.logs[1], TOGGLE_DEBUG ) ) {
-                        show_debug = !show_debug;
-                    }
-                    else if ( !strcmp( console.logs[1], TOGGLE_DITHER ) ) {
-                        dither = !dither;
-                    }
-                    else if ( !strcmp( console.logs[1], TERMINATE ) ) {
-                        is_running = false;
-                    }
-                }
+            double time = delta_time;
+            do {
+                if ( console_update( &console, key, time ) )
+                    options_command( console.commands[1], &options, &console );
 
-//                getch( key, KEY_MAX_SIZE );
-//            } while ( key != '\0' );
+                time = 0;
+                getch( key, KEY_MAX_SIZE );
+            } while ( *key != '\0' ); // instant pasting!!!!
         }
         else // console off
         {
             if ( !strcmp( key, "\t" ) ) { // tab
                 console.open = true;
             }
-            if ( !strcmp( key, "-" ) )
-                fov = fminf( fov + 5, 165 );
-
-
-            else if ( !strcmp( key, "=" ) )
-                fov = fmaxf( 20, fov - 5 );
         }
 
         // Per "pixel" (character) loop
         for ( int y = 0; y < height; y++ ) {
             for ( int x = 0; x < width; x++ ) {
                 // Set angle
-                float scale = tanf( DEG_TO_RAD( fov * 0.5 ) );
+                float scale = tanf( DEG_TO_RAD( options.fov * 0.5 ) );
 
                 float px = x / (float)width - 0.5;
                 float py = y / (float)height - 0.5;
@@ -159,7 +142,7 @@ int main ( ) {
                         dot = fminf( dot, 1 );
 
                         char o;
-                        if ( dither ) { // TODO implement proper dithering
+                        if ( options.enable_dither ) { // TODO implement proper sdithering
                             int max = GRADIENT_LENGTH - 1;
                             float m = dot * max;
                             int c = m;
@@ -193,7 +176,7 @@ int main ( ) {
         }
 
         // Debug
-        if ( show_debug ) {
+        if ( options.show_debug ) {
             if ( *key != '\0' ) {
                 memset( last_key, '\0', KEY_MAX_SIZE );
                 strcpy( last_key, key );
@@ -201,33 +184,35 @@ int main ( ) {
 
             int y = 0;
             y += draw_string( frame_buffer, width, height, 0, y, width, false, "[ %dFPS / %.2fms / %.2fms ] [ uptime = %.2fs ]", (int)(1 / delta_time), delta_time * 1000, frame_time * 1000, uptime );
-            y += draw_string( frame_buffer, width, height, 0, y, width, false, "[ %.1f FOV ] [ w = %d, h = %d] [ ratio = %.2f ]", fov, width, height, (float)width/height/CHAR_RATIO );
+            y += draw_string( frame_buffer, width, height, 0, y, width, false, "[ %.1f FOV ] [ w = %d, h = %d] [ ratio = %.2f ]", options.fov, width, height, (float)width/height/CHAR_RATIO );
             y += draw_string( frame_buffer, width, height, 0, y, width, false, "[ key = \"%.2x%.2x%.2x%.2x%.2x%.2x\" ]", last_key[0], last_key[1], last_key[2], last_key[3], last_key[4], last_key[5] );
             y += draw_string( frame_buffer, width, height, 0, y, width, false, "[ rot %f %f %f ]", cam_rotation.x, cam_rotation.y, cam_rotation.z );
-            y += draw_string( frame_buffer, width, height, 0, y, width, false, "[ dithering = %s ]", dither ? "on" : "off" );
+            y += draw_string( frame_buffer, width, height, 0, y, width, false, "[ dithering = %s ]", options.enable_dither ? "on" : "off" );
             y += draw_string( frame_buffer, width, height, 0, y, width, false, "[ con.cursor = %d ] [ con.seek = %d ]", console.cursor, console.seek );
         }
 
-        if ( show_debug || console.open ) {
+
+        // Console
+        if ( options.show_debug || console.open ) {
             const int max_x = width - CONSOLE_LOG_PADDING - 3;
             int y = height - 2;
             const int top = y - CONSOLE_VISIBLE_LOGS;
 
-            for ( int i = 1; i <= CONSOLE_LOGS_HISTORY; i++ ) {
+            for ( int i = 0; i <= CONSOLE_LOGS_HISTORY; i++ ) {
                 if ( *console.logs[i] == '\0' )
                     break;
 
-                y -= draw_string( NULL, width, height, 1, y, max_x, true, "%s %s", console.seek == i ? " >" : "~", console.logs[i] );
+                y -= draw_string( NULL, width, height, 1, y, max_x, true, console.logs[i] );
 
                 if ( y < top || y < 0 )
                     break;
 
-                draw_string( frame_buffer, width, height, 1, y, max_x, true, "%s %s", console.seek == i ? " >" : "~", console.logs[i] );
+                draw_string( frame_buffer, width, height, 1, y, max_x, true, console.logs[i] );
             }
         }
 
         if ( console.open ) {
-            char* text = console.logs[console.seek];
+            char* text = console.commands[console.seek];
             int cursor = ( console.seek == 0 ? console.cursor : (int)strlen(text) ) + CONSOLE_PADDING;
 
             const int max = width - CONSOLE_PADDING - CONSOLE_CURSOR_PADDING;
@@ -244,6 +229,4 @@ int main ( ) {
 
         write( 1, frame_buffer, width*height );
     }
-
-    write(1, "Connection terminated.\n", 23);
 }

@@ -36,9 +36,9 @@ void draw_pixel ( char* frame_buffer, const int width, const int height, const i
 int draw_string ( char* frame_buffer, const int width, const int height, const int x, const int y, const int max_x, bool wrap_text, char* in, ... ) {
     // extra arguments
     va_list args;
-    va_start(args, in);
+    va_start( args, in );
 
-    char str[width*height]; // max possible size
+    char str[ width*height ]; // max possible size
     vsnprintf( str, width*height, in, args );
 
     int px = x, py = y;
@@ -59,7 +59,7 @@ int draw_string ( char* frame_buffer, const int width, const int height, const i
         }
     }
 
-    va_end(args);
+    va_end( args );
     return py - y + 1;
 }
 
