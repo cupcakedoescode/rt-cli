@@ -1,5 +1,5 @@
-#ifndef OPT_H
-#define OPT_H
+#ifndef CMD_H
+#define CMD_H
 
 #include "console.h"
 
@@ -10,6 +10,6 @@ struct options {
     float fov;
 };
 
-void options_command( char* command, struct options* options, struct console* console );
+void command( char* command, struct options* options, struct console* console );
 
 #endif

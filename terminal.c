@@ -17,7 +17,7 @@ void setup_input() {
     tcsetattr( STDIN_FILENO, TCSANOW, &attr );
 }
 
-void getch( char* key, int size ) {
+void getch( char* key, const int size ) {
     memset( key, 0, size );
     read( STDIN_FILENO, key, 1 );
 
@@ -25,15 +25,15 @@ void getch( char* key, int size ) {
         read( STDIN_FILENO, key + 1, size - 1 );
 }
 
-void draw_pixel ( char* frame_buffer, const int width, const int height, const int x, const int y, const char c ) {
+void draw_char ( char* buffer, const int width, const int height, const int x, const int y, const char c ) {
     if ( x < 0 || x > width - 1 || y < 0 || y > height - 1 )
         return;
 
-    frame_buffer[ width * y + x ] = c;
+    buffer[ width * y + x ] = c;
 }
 
 // if buffer == NULL, simply returns how many lines it wouldve printed
-int draw_string ( char* frame_buffer, const int width, const int height, const int x, const int y, const int max_x, bool wrap_text, char* in, ... ) {
+int draw_string ( char* buffer, const int width, const int height, const int x, const int y, const int max_x, bool wrap_text, char* in, ... ) {
     // extra arguments
     va_list args;
     va_start( args, in );
@@ -52,8 +52,8 @@ int draw_string ( char* frame_buffer, const int width, const int height, const i
             px = ( px / 8 + 1 ) * 8;
         }
         else {
-            if ( px < max_x && frame_buffer != NULL )
-                draw_pixel( frame_buffer, width, height, px, py, str[i] );
+            if ( px < max_x && buffer != NULL )
+                draw_char( buffer, width, height, px, py, str[i] );
 
             px++;
         }
@@ -66,5 +66,5 @@ int draw_string ( char* frame_buffer, const int width, const int height, const i
 void stamp_buffer ( char* dest_buffer, const int width, const int height, const int x, const int y, const int chars, const char* in_buffer ) {
     for ( int i = 0; i < chars; i++)
         if ( in_buffer[i] != '\0' )
-            draw_pixel( dest_buffer, width, height, x + i, y, in_buffer[i] );
+            draw_char( dest_buffer, width, height, x + i, y, in_buffer[i] );
 }
