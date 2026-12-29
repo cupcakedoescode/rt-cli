@@ -10,6 +10,8 @@ struct options {
     float fov;
 };
 
-void command( char* command, struct options* options, struct console* console );
+void read_command( const char* command, struct options* options, struct console* console );
+
+const char* suggest_command( const char* console );
 
 #endif

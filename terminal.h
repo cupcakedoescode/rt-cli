@@ -15,11 +15,7 @@ void setup_input();
 
 void getch( char* key, const int size );
 
-void draw_char ( char* buffer, const int width, const int height, const int x, const int y, const char c );
-
 // returns how many lines it drew
-int draw_string ( char* buffer, const int width, const int height, const int x, const int y, const int max_x, bool wrap_text, char* in, ... );
-
-void stamp_buffer ( char* dest_buffer, const int width, const int height, const int x, const int y, const int chars, const char* in_buffer );
+int draw_string ( const int width, const int height, char buffer[ height ][ width ], const int x, const int y, const int max_x, bool wrap_text, char* in, ... );
 
 #endif

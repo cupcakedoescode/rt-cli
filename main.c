@@ -22,21 +22,19 @@
 #define MIN_FRAMETIME 16.6 // ~60fps
 
 // Console display
-#define CONSOLE_VISIBLE_LOGS 10
-#define CONSOLE_LOG_PADDING 24
 #define CONSOLE_PADDING 3
+#define CONSOLE_PADDING_LEFT 1
+#define CONSOLE_PADDING_BOTTOM 1
+#define CONSOLE_SUGGESTION_PADDING_BOTTOM 2
 #define CONSOLE_CURSOR_PADDING 9
+#define CONSOLE_VISIBLE_LOGS 10
+#define CONSOLE_LOG_PADDING_RIGHT 24
+#define CONSOLE_LOG_PADDING_BOTTOM 1
+#define CONSOLE_LOG_PADDING_BOTTOM_OPEN 2
 
 typedef struct {
     int r, g, b, a;
 } color;
-
-void draw_pixel ( color* buffer, const int width, const int height, const int x, const int y, const color p ) {
-    if ( x < 0 || x > width - 1 || y < 0 || y > height - 1 )
-        return;
-
-    buffer[ width * y + x ] = p;
-}
 
 int main ( ) {
     setup_input();
@@ -79,7 +77,7 @@ int main ( ) {
 
         get_window_size( &width, &height );
 
-        color frame_buffer[ width * height ] = {};
+        color frame_buffer[ height ][ width ] = {};
 
         // Time
         uptime += delta_time;
@@ -100,7 +98,7 @@ int main ( ) {
             double time = delta_time;
             do {
                 if ( console_update( &console, key, time ) )
-                    command( console.commands[1], &options, &console );
+                    read_command( console.commands[1], &options, &console );
 
                 time = 0;
                 getch( key, KEY_MAX_SIZE );
@@ -147,7 +145,7 @@ int main ( ) {
 
                     // Self shadow
                     if ( ray_intersects( &bounce, object ) && bounce.hit.distance < light_distance ) {
-                        draw_pixel( frame_buffer, width, height, x, y, ( color ) { 0, 0, 0, 255 } );
+                        frame_buffer[ y ][ x ] = ( color ) { 0, 0, 0, 255 };
                     }
                     // Direct Light
                     else {
@@ -156,25 +154,25 @@ int main ( ) {
 
                         int p = dot * 255;
 
-                        draw_pixel( frame_buffer, width, height, x, y, ( color ) { p, p, p, 255 } );
+                        frame_buffer[ y ][ x ] = ( color ) { p, p, p, 255 };
                     }
                 }
             }
         }
 
         // Post processing
-        char out_buffer[ width * height ];
+        char out_buffer[ height ][ width ];
         memset( out_buffer, BG_CHAR, width * height );
 
         for ( int y = 0; y < height; y++ ) {
             for ( int x = 0; x < width; x++ ) {
-                color p = frame_buffer[ y * width + x ];
+                color p = frame_buffer[ y ][ x ];
 
                 if ( p.a != 0 ) {
                     int max = GRADIENT_LENGTH - 1;
                     int c = p.r * max / 255;
 
-                    draw_char( out_buffer, width, height, x, y, CHAR_GRADIENT[ c ] );
+                    out_buffer[ y ][ x ] = CHAR_GRADIENT[ c ];
                 }
             }
         }
@@ -199,50 +197,59 @@ int main ( ) {
             }
 
             int y = 0;
-            y += draw_string( out_buffer, width, height, 0, y, width, false, "[ %dFPS / %.2fms / %.2fms ] [ uptime = %.2fs ]", (int)(1 / delta_time), delta_time * 1000, frame_time * 1000, uptime );
-            y += draw_string( out_buffer, width, height, 0, y, width, false, "[ %.1f FOV ] [ w = %d, h = %d] [ ratio = %.2f ]", options.fov, width, height, (float)width/height/CHAR_RATIO );
-            y += draw_string( out_buffer, width, height, 0, y, width, false, "[ key = \"%.2x%.2x%.2x%.2x%.2x%.2x\" ]", last_key[0], last_key[1], last_key[2], last_key[3], last_key[4], last_key[5] );
-            y += draw_string( out_buffer, width, height, 0, y, width, false, "[ rot %f %f %f ]", cam_rotation.x, cam_rotation.y, cam_rotation.z );
-            y += draw_string( out_buffer, width, height, 0, y, width, false, "[ dithering = %s ]", options.enable_dither ? "on" : "off" );
-            y += draw_string( out_buffer, width, height, 0, y, width, false, "[ con.cursor = %d ] [ con.seek = %d ]", console.cursor, console.seek );
+            y += draw_string( width, height, out_buffer, 0, y, width, false, "[ %dFPS / %.2fms / %.2fms ] [ uptime = %.2fs ]", (int)(1 / delta_time), delta_time * 1000, frame_time * 1000, uptime );
+            y += draw_string( width, height, out_buffer, 0, y, width, false, "[ %.1f FOV ] [ w = %d, h = %d] [ ratio = %.2f ]", options.fov, width, height, (float)width/height/CHAR_RATIO );
+            y += draw_string( width, height, out_buffer, 0, y, width, false, "[ key = \"%.2x%.2x%.2x%.2x%.2x%.2x\" ]", last_key[0], last_key[1], last_key[2], last_key[3], last_key[4], last_key[5] );
+            y += draw_string( width, height, out_buffer, 0, y, width, false, "[ rot %f %f %f ]", cam_rotation.x, cam_rotation.y, cam_rotation.z );
+            y += draw_string( width, height, out_buffer, 0, y, width, false, "[ dithering = %s ]", options.enable_dither ? "on" : "off" );
+            y += draw_string( width, height, out_buffer, 0, y, width, false, "[ con.cursor = %d ] [ con.seek = %d ]", console.cursor, console.seek );
         }
 
-
-        // Console
+        // Logs
         if ( options.show_debug || console.open ) {
-            const int max_x = width - CONSOLE_LOG_PADDING - 3;
-            int y = height - 2;
+            int y = height-1 - ( console.open ? CONSOLE_LOG_PADDING_BOTTOM_OPEN : CONSOLE_LOG_PADDING_BOTTOM );
+            const int max_x = width - CONSOLE_LOG_PADDING_RIGHT - 3;
             const int top = y - CONSOLE_VISIBLE_LOGS;
 
             for ( int i = 0; i <= CONSOLE_LOGS_HISTORY; i++ ) {
                 if ( *console.logs[i] == '\0' )
                     break;
 
-                y -= draw_string( NULL, width, height, 1, y, max_x, true, console.logs[i] );
+                y -= draw_string( width, height, NULL, CONSOLE_PADDING_LEFT, y, max_x, true, console.logs[i] );
 
                 if ( y < top || y < 0 )
                     break;
 
-                draw_string( out_buffer, width, height, 1, y, max_x, true, console.logs[i] );
+                draw_string( width, height, out_buffer, CONSOLE_PADDING_LEFT, y, max_x, true, console.logs[i] );
             }
         }
 
+        // Console
         if ( console.open ) {
             char* text = console.commands[console.seek];
             int cursor = ( console.seek == 0 ? console.cursor : (int)strlen(text) ) + CONSOLE_PADDING;
 
-            const int max = width - CONSOLE_PADDING - CONSOLE_CURSOR_PADDING;
+            const int max = width - CONSOLE_PADDING_LEFT - CONSOLE_PADDING - CONSOLE_CURSOR_PADDING;
             if ( cursor > max ) {
                 text = text + cursor - max;
                 cursor = max;
             }
 
-            draw_string( out_buffer, width, height, 1, height - 1, width - CONSOLE_PADDING, false, "%s %s", console.seek == 0 ? ">" : "~" , text );
-
+            draw_string( width, height, out_buffer, CONSOLE_PADDING_LEFT, height-1 - CONSOLE_PADDING_BOTTOM, width - CONSOLE_PADDING, false, "%s %s", console.seek == 0 ? ">" : "~" , text );
             if ( (int)( console.cursor_time * 2 ) % 2 == 0 )
-                draw_char( out_buffer, width, height, cursor, height - 1, '_' );
+                out_buffer[ height-1 - CONSOLE_PADDING_BOTTOM ][ cursor + CONSOLE_PADDING_LEFT - 1 ] = '_';
+
+            if ( console.seek == 0 ) {
+                char command[ CONSOLE_MAX_LINE ];
+                strcpy( command, console.commands[ 0 ] );
+                command[ console.cursor ] = '\0';
+
+                const char* suggestion = suggest_command( command );
+                if ( *suggestion != '\0' )
+                    draw_string( width, height, out_buffer, CONSOLE_PADDING_LEFT + 2, height-1 - CONSOLE_SUGGESTION_PADDING_BOTTOM, width - CONSOLE_PADDING, false, "*%s", suggestion );
+            }
         }
 
-        write( 1, out_buffer, width*height );
+        write( 1, out_buffer, width * height );
     }
 }
