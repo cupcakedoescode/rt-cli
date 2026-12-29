@@ -2,7 +2,6 @@
 #include <time.h>      // clock_gettime()
 #include <unistd.h>    // usleep()
 #include <string.h>    // memset() / strcmp()
-#include <stdlib.h>    // rand()
 
 #include "vec3.h"
 #include "ray.h"
@@ -12,7 +11,7 @@
 #include "commands.h"
 
 // Style
-#define CHAR_RATIO 2
+#define CHAR_RATIO 2.2
 #define BG_CHAR ' '
 #define CHAR_GRADIENT ".:/?k38#"
 #define GRADIENT_LENGTH 8 // strlen( CHAR_GRADIENT )
@@ -40,7 +39,7 @@ void draw_pixel ( color* buffer, const int width, const int height, const int x,
 }
 
 int main ( ) {
-    setup_input(); // make getch() not freeze game
+    setup_input();
 
     // Game stuffs
     struct timespec frame_start, current_time;

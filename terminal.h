@@ -5,7 +5,6 @@
 #include <stdarg.h>    // for functions with infinite arguments!!
 #include <stdio.h>     // vsprintf()
 #include <sys/ioctl.h> // dynamic window sizes
-#include <termios.h>   // "real time" input
 #include <string.h>    // memset
 
 #define KEY_MAX_SIZE 8

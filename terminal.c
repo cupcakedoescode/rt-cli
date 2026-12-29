@@ -1,3 +1,6 @@
+#include <signal.h>    // ignore signals
+#include <termios.h>   // "real time" input
+
 #include "terminal.h"
 
 void get_window_size ( int* width, int* height ) {
@@ -8,6 +11,12 @@ void get_window_size ( int* width, int* height ) {
 }
 
 void setup_input() {
+    // Ignore signals
+    sigset_t mask;
+    sigfillset(&mask);
+    sigprocmask(SIG_SETMASK, &mask, NULL);
+
+    // Disable waiting until return & echo character input
     struct termios attr;
     tcgetattr( STDIN_FILENO, &attr );
 
