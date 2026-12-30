@@ -7,7 +7,7 @@
 #include "console.h"
 
 #define COMMAND_PREFIX '$'
-#define STUFF_TODO "scroll up/down on the console,\naccept command suggestionsn\ncommand to change number of characters in use\nsupport multiple-object ray intersection\npolygon-ray intersection"
+#define STUFF_TODO "scroll up/down on the console,\naccept command suggestionsn\ncommand to change number of characters in use\nsupport multiple-object ray intersection\npolygon-ray intersection\ncommands with optional arguments"
 
 #define MIN_FOV 10.0
 #define MAX_FOV 170.0
@@ -30,7 +30,7 @@ enum {
 };
 
 struct command commands[] = {
-    [ HELP ] = { "help", "[command] - provides (very helpful) descriptions for the commands" },
+    [ HELP ] = { "help", "- provides (very helpful) descriptions for the commands" },
     [ TOGGLE_DEBUG ] = { "debug", "[on/true/0/no] - toggles [sets] the debug menu" },
     [ TOGGLE_DITHER ] = { "dither", "[on/true/0/no] - toggles [sets] bayer dithering on the rendered image" },
     [ CHANGE_FOV ] = { "fov", "<10 <= float <= 170> - changes fov to the given value, in degrees" },
@@ -58,10 +58,10 @@ void read_command( const char* command, struct options* options, struct console*
             console_log( console, "!disabled debug mode" );
     }
     else if ( !strcmp( command, commands[ TOGGLE_DITHER ].command ) ) {
-        options->enable_dither = !options->enable_dither;
+        options->dither = ( options->dither + 1 ) % 4;
 
-        if ( options->enable_dither )
-            console_log( console, "!enabled dithering" );
+        if ( options->dither )
+            console_log( console, "!dithering mode %d", options->dither );
         else
             console_log( console, "!disabled dithering" );
     }

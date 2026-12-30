@@ -5,7 +5,7 @@
 
 struct options {
     bool show_debug;
-    bool enable_dither;
+    int dither;
     bool is_running;
     float fov;
 };

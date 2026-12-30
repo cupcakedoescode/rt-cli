@@ -14,18 +14,40 @@
 #define CHAR_RATIO 2.2
 #define BG_CHAR ' '
 //#define CHAR_GRADIENT " .:/?k38#"
-#define CHAR_GRADIENT " .-<l\%VUW#"
-#define GRADIENT_LENGTH 10 // strlen( CHAR_GRADIENT )
+//#define CHAR_GRADIENT " .-<l\%VUW#"
+#define CHAR_GRADIENT " ;!l\%38#"
+#define GRADIENT_LENGTH 8 // strlen( CHAR_GRADIENT )
 
 // Rendering
 #define DEG_TO_RAD(d) ((float) d / 180 * 3.14159265358979)
 #define RAY_PUSH_OUT 1e-7  // very small value that still works from over 10k units away
 #define MIN_FRAMETIME 16.6 // ~60fps
 
-#define BAYER_THRESHOLD 0.5
-const float bayer_matrix[2][2] = {
-    { 0.125f, 0.625f },
-    { 0.875f, 0.375f },
+#define B2( i ) ( (i + 0.5) / 4 )
+#define B4( i ) ( (i + 0.5) / 16 )
+#define B8( i ) ( (i + 0.5) / 64 )
+
+static const float bayer2[ 2 ][ 2 ] = {
+    { B2( 0 ), B2( 2 ) },
+    { B2( 3 ), B2( 1 ) }
+};
+
+static const float bayer4[ 4 ][ 4 ] = {
+    { B4( 0 ),  B4( 8 ),  B4( 2 ),  B4( 10 ) },
+    { B4( 12 ), B4( 4 ),  B4( 14 ), B4( 6 )  },
+    { B4( 3 ),  B4( 11 ), B4( 1 ),  B4( 9 )  },
+    { B4( 15 ), B4( 7 ),  B4( 13 ), B4( 5 )  }
+};
+
+static const float bayer8[8][8] = {
+    { B8( 0 ),  B8( 32 ), B8( 8 ),  B8( 40 ), B8( 2 ),  B8( 34 ), B8(10 ),  B8( 42 ) },
+    { B8( 48 ), B8( 16 ), B8( 56 ), B8( 24 ), B8( 50 ), B8( 18 ), B8( 58 ), B8( 26 ) },
+    { B8( 12 ), B8( 44 ), B8( 4 ),  B8( 36 ), B8( 14 ), B8( 46 ), B8( 6 ),  B8( 38 ) },
+    { B8( 60 ), B8( 28 ), B8( 52 ), B8( 20 ), B8( 62 ), B8( 30 ), B8( 54 ), B8( 22 ) },
+    { B8( 3 ),  B8( 35 ), B8( 11 ), B8( 43 ), B8( 1 ),  B8( 33 ), B8( 9 ),  B8( 41 ) },
+    { B8( 51 ), B8( 19 ), B8( 59 ), B8( 27 ), B8( 49 ), B8( 17 ), B8( 57 ), B8( 25 ) },
+    { B8( 15 ), B8( 47 ), B8( 7 ),  B8( 39 ), B8( 13 ), B8( 45 ), B8( 5 ),  B8( 37 ) },
+    { B8( 63 ), B8( 31 ), B8( 55 ), B8( 23 ), B8( 61 ), B8( 29 ), B8( 53 ), B8( 21 ) }
 };
 
 // Console display
@@ -59,7 +81,7 @@ int main ( ) {
     int width, height;
     struct options options = {
         .show_debug = true,
-        .enable_dither = true,
+        .dither = 3,
         .is_running = true,
         .fov = 70,
     };
@@ -143,9 +165,9 @@ int main ( ) {
                 dir = rotate_y ( dir, cam_rotation.y );
 
                 ray cam_ray = {
-                    cam_position,
-                    dir,
-                    {} // hit is the return value
+                    .orig = cam_position,
+                    .dir = dir,
+                    .hit = { } // return value
                 };
 
                 if ( ray_intersects( &cam_ray, object ) ) {
@@ -185,21 +207,36 @@ int main ( ) {
                 color p = frame_buffer[ y ][ x ];
 
                 if ( p.a != 0 ) {
-                    if ( options.enable_dither ) {
-                        const float threshold = bayer_matrix[ y % 2 ][ x % 2 ];
-                        const float step = 255.0f / ( GRADIENT_LENGTH - 1 );      // about 36.4
+                    int c; // char to print for this pixel
 
-                        const float c = p.r + threshold * step;
-                        const int o = c / 255.0f * ( GRADIENT_LENGTH - 1 );
+                    if ( !options.dither ) {
+                            c = p.r * GRADIENT_LENGTH / 255;
 
-                        out_buffer[ y ][ x ] = CHAR_GRADIENT[ o ];
+                            if ( c == GRADIENT_LENGTH )
+                                c--;
                     }
                     else {
-                        const int max = GRADIENT_LENGTH - 1;
-                        const int c = p.r * max / 255;
+                        float threshold;
 
-                        out_buffer[ y ][ x ] = CHAR_GRADIENT[ c ];
+                        switch( options.dither ) {
+                            case 1:
+                                threshold = bayer2[ y % 2 ][ x % 2 ];
+                            break;
+                            case 2:
+                                threshold = bayer4[ y % 4 ][ x % 4 ];
+                            break;
+                            default:
+                                threshold = bayer8[ y % 8 ][ x % 8 ];
+                            break;
+                        }
+
+                        float step = (float)255 / ( GRADIENT_LENGTH - 1 );
+                        float o = p.r + threshold * step;
+
+                        c = o / 255 * ( GRADIENT_LENGTH - 1 );
                     }
+
+                    out_buffer[ y ][ x ] = CHAR_GRADIENT[ c ];
                 }
             }
         }
@@ -228,7 +265,7 @@ int main ( ) {
             y += draw_string( width, height, out_buffer, 0, y, width, false, "[ %.1f FOV ] [ w = %d, h = %d] [ ratio = %.2f ]", options.fov, width, height, (float)width/height/CHAR_RATIO );
             y += draw_string( width, height, out_buffer, 0, y, width, false, "[ key = \"%.2x%.2x%.2x%.2x%.2x%.2x\" ]", last_key[0], last_key[1], last_key[2], last_key[3], last_key[4], last_key[5] );
             y += draw_string( width, height, out_buffer, 0, y, width, false, "[ cam pos %.1f %.1f %.1f ] [ cam dir %.1f %.1f %.1f ]", cam_position.x, cam_position.y, cam_position.z, cam_rotation.x, cam_rotation.y, cam_rotation.z );
-            y += draw_string( width, height, out_buffer, 0, y, width, false, "[ dithering = %s ]", options.enable_dither ? "on" : "off" );
+            y += draw_string( width, height, out_buffer, 0, y, width, false, "[ dither = %d ]", options.dither );
             if ( console.open) y += draw_string( width, height, out_buffer, 0, y, width, false, "[ con.cursor = %d ] [ con.seek = %d ]", console.cursor, console.seek );
         }
 
