@@ -13,13 +13,20 @@
 // Style
 #define CHAR_RATIO 2.2
 #define BG_CHAR ' '
-#define CHAR_GRADIENT ".:/?k38#"
-#define GRADIENT_LENGTH 8 // strlen( CHAR_GRADIENT )
+//#define CHAR_GRADIENT " .:/?k38#"
+#define CHAR_GRADIENT " .-<l\%VUW#"
+#define GRADIENT_LENGTH 10 // strlen( CHAR_GRADIENT )
 
 // Rendering
 #define DEG_TO_RAD(d) ((float) d / 180 * 3.14159265358979)
 #define RAY_PUSH_OUT 1e-7  // very small value that still works from over 10k units away
 #define MIN_FRAMETIME 16.6 // ~60fps
+
+#define BAYER_THRESHOLD 0.5
+const float bayer_matrix[2][2] = {
+    { 0.125f, 0.625f },
+    { 0.875f, 0.375f },
+};
 
 // Console display
 #define CONSOLE_PADDING_RIGHT 3
@@ -52,9 +59,9 @@ int main ( ) {
     int width, height;
     struct options options = {
         .show_debug = true,
-        .enable_dither = false,
+        .enable_dither = true,
         .is_running = true,
-        .fov = 100,
+        .fov = 70,
     };
 
     // Player variables?
@@ -164,6 +171,8 @@ int main ( ) {
                         frame_buffer[ y ][ x ] = ( color ) { p, p, p, 255 };
                     }
                 }
+
+//                frame_buffer[ y ][ x ] = ( color ) { (float)x / width * 255, 0, 0, 255 };
             }
         }
 
@@ -177,11 +186,17 @@ int main ( ) {
 
                 if ( p.a != 0 ) {
                     if ( options.enable_dither ) {
+                        const float threshold = bayer_matrix[ y % 2 ][ x % 2 ];
+                        const float step = 255.0f / ( GRADIENT_LENGTH - 1 );      // about 36.4
 
+                        const float c = p.r + threshold * step;
+                        const int o = c / 255.0f * ( GRADIENT_LENGTH - 1 );
+
+                        out_buffer[ y ][ x ] = CHAR_GRADIENT[ o ];
                     }
                     else {
-                        int max = GRADIENT_LENGTH - 1;
-                        int c = p.r * max / 255;
+                        const int max = GRADIENT_LENGTH - 1;
+                        const int c = p.r * max / 255;
 
                         out_buffer[ y ][ x ] = CHAR_GRADIENT[ c ];
                     }
@@ -212,9 +227,9 @@ int main ( ) {
             y += draw_string( width, height, out_buffer, 0, y, width, false, "[ %dFPS / %.2fms / %.2fms ] [ uptime = %.2fs ]", (int)(1 / delta_time), delta_time * 1000, frame_time * 1000, uptime );
             y += draw_string( width, height, out_buffer, 0, y, width, false, "[ %.1f FOV ] [ w = %d, h = %d] [ ratio = %.2f ]", options.fov, width, height, (float)width/height/CHAR_RATIO );
             y += draw_string( width, height, out_buffer, 0, y, width, false, "[ key = \"%.2x%.2x%.2x%.2x%.2x%.2x\" ]", last_key[0], last_key[1], last_key[2], last_key[3], last_key[4], last_key[5] );
-            y += draw_string( width, height, out_buffer, 0, y, width, false, "[ rot %f %f %f ]", cam_rotation.x, cam_rotation.y, cam_rotation.z );
+            y += draw_string( width, height, out_buffer, 0, y, width, false, "[ cam pos %.1f %.1f %.1f ] [ cam dir %.1f %.1f %.1f ]", cam_position.x, cam_position.y, cam_position.z, cam_rotation.x, cam_rotation.y, cam_rotation.z );
             y += draw_string( width, height, out_buffer, 0, y, width, false, "[ dithering = %s ]", options.enable_dither ? "on" : "off" );
-            y += draw_string( width, height, out_buffer, 0, y, width, false, "[ con.cursor = %d ] [ con.seek = %d ]", console.cursor, console.seek );
+            if ( console.open) y += draw_string( width, height, out_buffer, 0, y, width, false, "[ con.cursor = %d ] [ con.seek = %d ]", console.cursor, console.seek );
         }
 
         // Logs

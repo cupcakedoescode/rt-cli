@@ -7,8 +7,7 @@
 #include "console.h"
 
 #define COMMAND_PREFIX '$'
-#define HELP_FORMAT " !%s - %s\n"
-#define STUFF_TODO "scroll up/down on the console,\naccept command suggestionsn\nimplement bayer dithering\nsupport multiple-object ray intersection\npolygon ray intersection"
+#define STUFF_TODO "scroll up/down on the console,\naccept command suggestionsn\ncommand to change number of characters in use\nsupport multiple-object ray intersection\npolygon-ray intersection"
 
 #define MIN_FOV 10.0
 #define MAX_FOV 170.0
@@ -31,13 +30,13 @@ enum {
 };
 
 struct command commands[] = {
-    [ HELP ] = { "help", "provides (very helpful) descriptions for the commands" },
-    [ TOGGLE_DEBUG ] = { "debug", "toggles the debug menu" },
-    [ TOGGLE_DITHER ] = { "dither", "toggles bayer dithering on the rendered image" },
-    [ CHANGE_FOV ] = { "fov %f", "changes fov to the given value, clamped between 10 and 170 degrees" },
-    [ CLEAR ] = { "clear", "clears the logs from the console (but not the commands)" },
-    [ TERMINATE ] = { "exit", "stops the execution of the program" },
-    [ TODO ] = { "todo", "i have shit to do dont i?" }
+    [ HELP ] = { "help", "[command] - provides (very helpful) descriptions for the commands" },
+    [ TOGGLE_DEBUG ] = { "debug", "[on/true/0/no] - toggles [sets] the debug menu" },
+    [ TOGGLE_DITHER ] = { "dither", "[on/true/0/no] - toggles [sets] bayer dithering on the rendered image" },
+    [ CHANGE_FOV ] = { "fov", "<10 <= float <= 170> - changes fov to the given value, in degrees" },
+    [ CLEAR ] = { "clear", "- clears the logs from the console (but not the commands)" },
+    [ TERMINATE ] = { "exit", "- stops the execution of the program" },
+    [ TODO ] = { "todo", "...? - i have shit to do dont i?" }
 };
 
 void read_command( const char* command, struct options* options, struct console* console ) {
@@ -48,7 +47,7 @@ void read_command( const char* command, struct options* options, struct console*
 
     if ( !strcmp( command, commands[ HELP ].command ) ) {
         for ( int i = 0; i < NUM_COMMANDS; i++ )
-            console_log( console, HELP_FORMAT, commands[i].command, commands[i].description );
+            console_log( console, " $%s %s\n", commands[i].command, commands[i].description );
     }
     else if ( !strcmp( command, commands[ TOGGLE_DEBUG ].command ) ) {
         options->show_debug = !options->show_debug;
@@ -66,9 +65,11 @@ void read_command( const char* command, struct options* options, struct console*
         else
             console_log( console, "!disabled dithering" );
     }
-    else if ( sscanf( command, commands[ CHANGE_FOV ].command, &options->fov ) == 1 ) {
-        options->fov = fminf( fmaxf( MIN_FOV, options->fov ), MAX_FOV );
-        console_log(console, "!changed fov to %.1f", options->fov);
+    else if ( !strcmp( command, commands[ CHANGE_FOV ].command ) ) {
+        if ( sscanf( command, commands[ CHANGE_FOV ].command, &options->fov ) == 1 ) {
+            options->fov = fminf( fmaxf( MIN_FOV, options->fov ), MAX_FOV );
+            console_log(console, "!changed fov to %.1f", options->fov);
+        }
     }
     else if ( !strcmp( command, commands[ CLEAR ].command ) ) {
         memset( console->logs, 0, CONSOLE_LOGS_HISTORY * CONSOLE_MAX_LINE );
