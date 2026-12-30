@@ -10,14 +10,6 @@
 #include "console.h"
 #include "commands.h"
 
-// Style
-#define CHAR_RATIO 2.2
-#define BG_CHAR ' '
-//#define CHAR_GRADIENT " .:/?k38#"
-//#define CHAR_GRADIENT " .-<l\%VUW#"
-#define CHAR_GRADIENT ".;!l\%38#"
-#define GRADIENT_LENGTH 8 // strlen( CHAR_GRADIENT )
-
 // Rendering
 #define DEG_TO_RAD(d) ((float) d / 180 * 3.14159265358979)
 #define RAY_PUSH_OUT 1e-7  // very small value that still works from over 10k units away
@@ -82,6 +74,7 @@ int main ( ) {
     struct options options = {
         .show_debug = true,
         .dither = 3,
+        .chars = 8,
         .is_running = true,
         .fov = 70,
     };
@@ -210,9 +203,9 @@ int main ( ) {
                     int c; // char to print for this pixel
 
                     if ( !options.dither ) {
-                            c = p.r * GRADIENT_LENGTH / 255;
+                            c = p.r * options.chars / 255;
 
-                            if ( c == GRADIENT_LENGTH )
+                            if ( c == options.chars )
                                 c--;
                     }
                     else {
@@ -230,11 +223,15 @@ int main ( ) {
                             break;
                         }
 
-                        float step = (float)255 / ( GRADIENT_LENGTH - 1 );
+                        float step = (float)255 / ( options.chars - 1 );
                         float o = p.r + threshold * step;
 
-                        c = o / 255 * ( GRADIENT_LENGTH - 1 );
+                        c = o / 255 * ( options.chars - 1 );
                     }
+
+                    c *= (float)GRADIENT_LENGTH / options.chars;
+                    if ( c > (float)options.chars / 2 )
+                        c += GRADIENT_LENGTH / options.chars - 1;
 
                     out_buffer[ y ][ x ] = CHAR_GRADIENT[ c ];
                 }

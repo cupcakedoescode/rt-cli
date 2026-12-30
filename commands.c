@@ -12,6 +12,7 @@
 
 #define MIN_FOV 10.0
 #define MAX_FOV 170.0
+#define MAX_DITHER 4
 
 struct command {
     char* command;
@@ -22,8 +23,9 @@ struct command {
 enum {
     HELP,
     TOGGLE_DEBUG,
-    TOGGLE_DITHER,
-    CHANGE_FOV,
+    SET_DITHER,
+    SET_CHARS,
+    SET_FOV,
     CLEAR,
     TERMINATE,
     TODO,
@@ -34,11 +36,12 @@ enum {
 struct command commands[] = {
     [ HELP ] = { "help", "help", "provides (very helpful) descriptions for the commands" },
     [ TOGGLE_DEBUG ] = { "debug", "debug [on/true/0/no]", "toggles [sets] the debug menu" },
-    [ TOGGLE_DITHER ] = { "dither", "dither [on/true/0/no]", "toggles [sets] bayer dithering on the rendered image" },
-    [ CHANGE_FOV ] = { "fov %f", "fov <float>", "changes fov to the given value (between 10 and 170), in degrees" },
+    [ SET_DITHER ] = { "dither %d", "dither <int>", "set the bayer dithering matrix size (2^n, 0 <= n <= 3)" },
+    [ SET_CHARS ] = { "chars %d", "chars <int>", "sets the available character (brightness) count for the image" },
+    [ SET_FOV ] = { "fov %f", "fov <float>", "changes fov to the given value (between 10 and 170), in degrees" },
     [ CLEAR ] = { "clear", "clear", "clears the logs from the console (but not the commands)" },
     [ TERMINATE ] = { "exit", "exit", "stops the execution of the program" },
-    [ TODO ] = { "todo", "todo...?", "i have shit to do dont i?" }
+    [ TODO ] = { "todo", "todo!!", "i have shit to do dont i?" }
 };
 
 void read_command( const char* command, struct options* options, struct console* console ) {
@@ -58,15 +61,26 @@ void read_command( const char* command, struct options* options, struct console*
         else
             console_log( console, "!disabled debug mode" );
     }
-    else if ( !strcmp( command, commands[ TOGGLE_DITHER ].command ) ) {
-        options->dither = ( options->dither + 1 ) % 4;
+    else if ( sscanf( command, commands[ SET_DITHER ].command, &options->dither ) == 1 ) {
+        if ( options->dither < 0 )
+            options->dither = 0;
+        else if ( options->dither > MAX_DITHER )
+            options->dither = MAX_DITHER;
 
         if ( options->dither )
             console_log( console, "!dithering mode %d", options->dither );
         else
             console_log( console, "!disabled dithering" );
     }
-    else if ( sscanf( command, commands[ CHANGE_FOV ].command, &options->fov ) == 1 ) {
+    else if ( sscanf( command, commands[ SET_CHARS ].command, &options->chars ) == 1 ) {
+        if ( options->chars < 2 )
+            options->chars = 2;
+        else if ( options->chars > GRADIENT_LENGTH )
+            options->chars = GRADIENT_LENGTH;
+
+        console_log( console, "!using %d characters", options->chars );
+    }
+    else if ( sscanf( command, commands[ SET_FOV ].command, &options->fov ) == 1 ) {
         options->fov = fminf( fmaxf( MIN_FOV, options->fov ), MAX_FOV );
         console_log(console, "!changed fov to %.1f", options->fov);
     }
