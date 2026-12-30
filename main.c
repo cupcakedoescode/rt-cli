@@ -15,7 +15,7 @@
 #define BG_CHAR ' '
 //#define CHAR_GRADIENT " .:/?k38#"
 //#define CHAR_GRADIENT " .-<l\%VUW#"
-#define CHAR_GRADIENT " ;!l\%38#"
+#define CHAR_GRADIENT ".;!l\%38#"
 #define GRADIENT_LENGTH 8 // strlen( CHAR_GRADIENT )
 
 // Rendering

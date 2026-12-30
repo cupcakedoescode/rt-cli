@@ -1,5 +1,5 @@
-#include <string.h>   // strcmp()
-#include <stdio.h>    // sscanf)()
+#include <string.h>   // strcmp() / strcat()
+#include <stdio.h>    // sscanf()
 #include <math.h>     // fmin() / fmax
 #include <stdlib.h>   // abs()
 
@@ -7,6 +7,7 @@
 #include "console.h"
 
 #define COMMAND_PREFIX '$'
+#define HELP_FORMAT "  $%s - %s\n"
 #define STUFF_TODO "scroll up/down on the console,\naccept command suggestionsn\ncommand to change number of characters in use\nsupport multiple-object ray intersection\npolygon-ray intersection\ncommands with optional arguments"
 
 #define MIN_FOV 10.0
@@ -14,6 +15,7 @@
 
 struct command {
     char* command;
+    char* suggestion;
     char* description;
 };
 
@@ -30,13 +32,13 @@ enum {
 };
 
 struct command commands[] = {
-    [ HELP ] = { "help", "- provides (very helpful) descriptions for the commands" },
-    [ TOGGLE_DEBUG ] = { "debug", "[on/true/0/no] - toggles [sets] the debug menu" },
-    [ TOGGLE_DITHER ] = { "dither", "[on/true/0/no] - toggles [sets] bayer dithering on the rendered image" },
-    [ CHANGE_FOV ] = { "fov", "<10 <= float <= 170> - changes fov to the given value, in degrees" },
-    [ CLEAR ] = { "clear", "- clears the logs from the console (but not the commands)" },
-    [ TERMINATE ] = { "exit", "- stops the execution of the program" },
-    [ TODO ] = { "todo", "...? - i have shit to do dont i?" }
+    [ HELP ] = { "help", "help", "provides (very helpful) descriptions for the commands" },
+    [ TOGGLE_DEBUG ] = { "debug", "debug [on/true/0/no]", "toggles [sets] the debug menu" },
+    [ TOGGLE_DITHER ] = { "dither", "dither [on/true/0/no]", "toggles [sets] bayer dithering on the rendered image" },
+    [ CHANGE_FOV ] = { "fov %f", "fov <float>", "changes fov to the given value (between 10 and 170), in degrees" },
+    [ CLEAR ] = { "clear", "clear", "clears the logs from the console (but not the commands)" },
+    [ TERMINATE ] = { "exit", "exit", "stops the execution of the program" },
+    [ TODO ] = { "todo", "todo...?", "i have shit to do dont i?" }
 };
 
 void read_command( const char* command, struct options* options, struct console* console ) {
@@ -44,10 +46,9 @@ void read_command( const char* command, struct options* options, struct console*
         return;
 
     command++;
-
     if ( !strcmp( command, commands[ HELP ].command ) ) {
         for ( int i = 0; i < NUM_COMMANDS; i++ )
-            console_log( console, " $%s %s\n", commands[i].command, commands[i].description );
+            console_log( console, HELP_FORMAT, commands[i].suggestion, commands[i].description );
     }
     else if ( !strcmp( command, commands[ TOGGLE_DEBUG ].command ) ) {
         options->show_debug = !options->show_debug;
@@ -65,11 +66,9 @@ void read_command( const char* command, struct options* options, struct console*
         else
             console_log( console, "!disabled dithering" );
     }
-    else if ( !strcmp( command, commands[ CHANGE_FOV ].command ) ) {
-        if ( sscanf( command, commands[ CHANGE_FOV ].command, &options->fov ) == 1 ) {
-            options->fov = fminf( fmaxf( MIN_FOV, options->fov ), MAX_FOV );
-            console_log(console, "!changed fov to %.1f", options->fov);
-        }
+    else if ( sscanf( command, commands[ CHANGE_FOV ].command, &options->fov ) == 1 ) {
+        options->fov = fminf( fmaxf( MIN_FOV, options->fov ), MAX_FOV );
+        console_log(console, "!changed fov to %.1f", options->fov);
     }
     else if ( !strcmp( command, commands[ CLEAR ].command ) ) {
         memset( console->logs, 0, CONSOLE_LOGS_HISTORY * CONSOLE_MAX_LINE );
@@ -92,9 +91,9 @@ char* suggest_command( char* console ) {
         return "";
 
     for ( int i = 0; i < NUM_COMMANDS; i++ )
-        if ( strstr( commands[ i ].command, console + 1 ) ) {
+        if ( sscanf( console + 1, commands[ i ].command ) != 0 ) {
             if ( strcmp( commands[ i ].command, console + 1 ) )
-                return commands[ i ].command;
+                return commands[ i ].suggestion;
             else
                 return "";
         }
