@@ -33,7 +33,7 @@ vec3 vec3_normalize ( const vec3 a ) {
     return vec3_div( a, vec3_size( a ) );
 }
 
-vec3 rotate_x(vec3 point, double ang) {
+vec3 vec3_rotate_x(vec3 point, double ang) {
     return (vec3) {
         point.x,
         point.y * cos(ang) - point.z * sin(ang),
@@ -41,7 +41,7 @@ vec3 rotate_x(vec3 point, double ang) {
     };
 }
 
-vec3 rotate_y(vec3 point, double ang) {
+vec3 vec3_rotate_y(vec3 point, double ang) {
     return (vec3) {
         point.x * cos(ang) + point.z * sin(ang),
         point.y,
@@ -49,7 +49,7 @@ vec3 rotate_y(vec3 point, double ang) {
     };
 }
 
-vec3 rotate_z(vec3 point, double ang) {
+vec3 vec3_rotate_z(vec3 point, double ang) {
     return (vec3) {
         point.x * cos(ang) - point.y * sin(ang),
         point.y * cos(ang) + point.x * sin(ang),

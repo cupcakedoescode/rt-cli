@@ -7,15 +7,22 @@
 #define BG_CHAR ' '
 //#define CHAR_GRADIENT " .:/?k38#"
 //#define CHAR_GRADIENT " .-<l\%VUW#"
-#define CHAR_GRADIENT ".;!l\%38#"
-#define GRADIENT_LENGTH 8
+//#define CHAR_GRADIENT ".;!l\%38#"
+//#define CHAR_GRADIENT " . ; ! lt\%F3U8A#"
+//#define CHAR_GRADIENT " .:,;\"*!/{l\%7hQA#"
+//#define CHAR_GRADIENT " .';\"*!<ix=oX68#"
+#define CHAR_GRADIENT " *xX#"
+#define GRADIENT_LENGTH 5
 
 struct options {
+    bool pause;
     bool show_debug;
     int dither;
     int chars;
     bool is_running;
     float fov;
+
+    bool test;
 };
 
 void read_command( const char* command, struct options* options, struct console* console );

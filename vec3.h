@@ -21,10 +21,10 @@ double vec3_dot ( const vec3 a, const vec3 b );
 
 vec3 vec3_normalize ( const vec3 a );
 
-vec3 rotate_x(vec3 point, double ang);
+vec3 vec3_rotate_x(vec3 point, double ang);
 
-vec3 rotate_y(vec3 point, double ang);
+vec3 vec3_rotate_y(vec3 point, double ang);
 
-vec3 rotate_z(vec3 point, double ang);
+vec3 vec3_rotate_z(vec3 point, double ang);
 
 #endif

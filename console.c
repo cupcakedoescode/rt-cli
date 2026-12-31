@@ -2,6 +2,9 @@
 #include <stdio.h>
 #include "console.h"
 
+#define WRITABLE_MIN 32  // ' '
+#define WRITABLE_MAX 126 // '}'
+
 static void trim_string( char* str ) {
     int start = 0;
     while ( str[ start ] == ' ' )
@@ -56,10 +59,7 @@ bool console_update( struct console* console, const char* key, const double delt
 
     const int l = strlen( console->commands[0] );
 
-    if ( !strcmp( key, "\t" ) ) {
-        console->open = false;
-    }
-    else if ( !strcmp( key, "\x1b" ) ) { // esc
+    if ( !strcmp( key, "\x1b" ) ) { // esc
         console->open = false;
 
         memset(console->commands[0], '\0', l );
@@ -235,7 +235,7 @@ bool console_update( struct console* console, const char* key, const double delt
         for( int i = l - r; i < l; i++ )
             console->commands[0][ i ] = 0;
     }
-    else if ( *key >= 32 && *key <= 126  ) { // from ' ' to '}'
+    else if ( *key >= WRITABLE_MIN && *key <= WRITABLE_MAX  ) {
         if ( l < CONSOLE_MAX_LINE - 1 ) { // 1 for '\0'
             for( int i = l; i >= console->cursor + 1; i-- )
                 console->commands[0][i] = console->commands[0][ i-1 ];

@@ -7,8 +7,20 @@
 #include "console.h"
 
 #define COMMAND_PREFIX '$'
-#define HELP_FORMAT "  $%s - %s\n"
-#define STUFF_TODO "scroll up/down on the console,\naccept command suggestionsn\ncommand to change number of characters in use\nsupport multiple-object ray intersection\npolygon-ray intersection\ncommands with optional arguments"
+#define HELP_FORMAT " > $%s - %s\n"
+
+#define TODO_FORMAT " > %s,\n"
+char* STUFF_TODO[] = {
+                        "scroll up/down on the console",
+                        "accept command suggestions",
+                        "support multiple-object ray intersection",
+                        "polygon-ray intersection",
+                        "commands with optional arguments",
+                        "set minimum terminal size",
+                        "replace command messages with constant variables",
+                        "add a python script to auto-select characters?",
+                        NULL
+                     };
 
 #define MIN_FOV 10.0
 #define MAX_FOV 170.0
@@ -22,7 +34,9 @@ struct command {
 
 enum {
     HELP,
+    TOGGLE_PAUSE,
     TOGGLE_DEBUG,
+    TOGGLE_TEST,
     SET_DITHER,
     SET_CHARS,
     SET_FOV,
@@ -33,15 +47,17 @@ enum {
     NUM_COMMANDS
 };
 
-struct command commands[] = {
+static struct command commands[] = {
     [ HELP ] = { "help", "help", "provides (very helpful) descriptions for the commands" },
+    [ TOGGLE_PAUSE ] = { "pause", "pause [on/true/0/no]", "stops updating gametime" },
     [ TOGGLE_DEBUG ] = { "debug", "debug [on/true/0/no]", "toggles [sets] the debug menu" },
+    [ TOGGLE_TEST ] = { "test", "test [on/true/0/no]", "toggles [sets] the test scene" },
     [ SET_DITHER ] = { "dither %d", "dither <int>", "set the bayer dithering matrix size (2^n, 0 <= n <= 3)" },
     [ SET_CHARS ] = { "chars %d", "chars <int>", "sets the available character (brightness) count for the image" },
     [ SET_FOV ] = { "fov %f", "fov <float>", "changes fov to the given value (between 10 and 170), in degrees" },
     [ CLEAR ] = { "clear", "clear", "clears the logs from the console (but not the commands)" },
     [ TERMINATE ] = { "exit", "exit", "stops the execution of the program" },
-    [ TODO ] = { "todo", "todo!!", "i have shit to do dont i?" }
+    [ TODO ] = { "todo", "todo", "i have shit to do dont i?" }
 };
 
 void read_command( const char* command, struct options* options, struct console* console ) {
@@ -53,6 +69,14 @@ void read_command( const char* command, struct options* options, struct console*
         for ( int i = 0; i < NUM_COMMANDS; i++ )
             console_log( console, HELP_FORMAT, commands[i].suggestion, commands[i].description );
     }
+    else if ( !strcmp( command, commands[ TOGGLE_PAUSE ].command ) ) {
+        options->pause = !options->pause;
+
+        if ( options->pause )
+            console_log( console, "!paused gametime" );
+        else
+            console_log( console, "!continued gametime" );
+    }
     else if ( !strcmp( command, commands[ TOGGLE_DEBUG ].command ) ) {
         options->show_debug = !options->show_debug;
 
@@ -61,6 +85,14 @@ void read_command( const char* command, struct options* options, struct console*
         else
             console_log( console, "!disabled debug mode" );
     }
+    else if ( !strcmp( command, commands[ TOGGLE_TEST ].command ) ) {
+        options->test = !options->test;
+
+        if ( options->test )
+            console_log( console, "!enabled test scene" );
+        else
+            console_log( console, "!disabled test scene" );
+    }
     else if ( sscanf( command, commands[ SET_DITHER ].command, &options->dither ) == 1 ) {
         if ( options->dither < 0 )
             options->dither = 0;
@@ -68,7 +100,7 @@ void read_command( const char* command, struct options* options, struct console*
             options->dither = MAX_DITHER;
 
         if ( options->dither )
-            console_log( console, "!dithering mode %d", options->dither );
+            console_log( console, "!using %dx%d bayer matrix", (int)pow( 2, options->dither ), (int)pow( 2, options->dither ) );
         else
             console_log( console, "!disabled dithering" );
     }
@@ -93,7 +125,11 @@ void read_command( const char* command, struct options* options, struct console*
         console_log( console, "!connection terminated" );
     }
     else if ( !strcmp( command, commands[ TODO ].command ) ) {
-        console_log( console, STUFF_TODO );
+        int i = 0;
+        while ( STUFF_TODO[ i ] != NULL ) {
+            console_log( console, TODO_FORMAT, STUFF_TODO[ i ] );
+            i++;
+        }
     }
     else {
         console_log(console, "!invalid or incomplete command");
