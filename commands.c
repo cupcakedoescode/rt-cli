@@ -11,7 +11,6 @@
 
 #define TODO_FORMAT " > %s,\n"
 char* STUFF_TODO[] = {
-    "smooth camera movement",
     "accept command suggestions",
     "support multiple-object ray intersection",
     "polygon-ray intersection",
@@ -24,7 +23,7 @@ char* STUFF_TODO[] = {
 
 #define MIN_FOV 10.0
 #define MAX_FOV 170.0
-#define MAX_DITHER 4
+#define MAX_DITHER 3
 
 struct command {
     char* command;
