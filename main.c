@@ -74,7 +74,7 @@ char* CONSOLE_WELCOME_MESSAGE[] = {
 #define ROTATION_SMOOTHING 3
 
 typedef struct {
-    int r, g, b, a;
+    int r, g, b;
 } color;
 
 struct camera {
@@ -89,10 +89,10 @@ void move_camera( struct camera* camera, char* key ) {
     forward = vec3_rotate_x( forward, camera->rotation.x );
 
     if ( !strcmp( key, "\x1b[A" ) ) { // up arrow
-        camera->rotation.x -= M_PI / 4;
+        camera->rotation.x -= M_PI / 6;
     }
     else if ( !strcmp( key, "\x1b[B" ) ) { // down arrow
-        camera->rotation.x += M_PI / 4;
+        camera->rotation.x += M_PI / 6;
     }
     else if ( !strcmp( key, "\x1b[C" ) ) { // right arrow
         camera->rotation.y += M_PI / 4;
@@ -138,21 +138,21 @@ int main ( ) {
 
     struct camera camera = {
         .position = { 0, 0.5, -5 },
-        .rotation = { 0, DEG_TO_RAD(0), 0 }
+        .rotation = { 0, 0, 0 }
     };
 
 	// Smoothed
 	float fov = 0;
 	vec3 cam_position = { 0, 0, 0 };
-	vec3 cam_rotation = { -M_PI / 2, 0, 0 };
+	vec3 cam_rotation = { 0, 0, 0 };
 
     // Debug
     char last_key[KEY_MAX_SIZE] = "";
 
     // Console
     struct console console = {
-        .logs = {},
-        .commands = {},
+        .logs = { },
+        .commands = { },
         .cursor = 0,
         .seek = 0,
         .scroll = 0,
@@ -171,7 +171,7 @@ int main ( ) {
         write( STDOUT_FILENO, "\x1b[H", 4 );
 
         get_window_size( &width, &height );
-        color frame_buffer[ height ][ width ] = {};
+        color frame_buffer[ height ][ width ] = { };
 
         // Time
         uptime += delta_time;
@@ -216,7 +216,7 @@ int main ( ) {
         for ( int y = 0; y < height; y++ ) {
             for ( int x = 0; x < width; x++ ) {
                 if ( options.test_scene ) {
-                    frame_buffer[ y ][ x ] = ( color ) { (float)x / width * 255, 0, 0, 255 };
+                    frame_buffer[ y ][ x ] = ( color ) { (float)x / width * 255, 0, 0 };
                     continue;
                 }
 
@@ -251,7 +251,7 @@ int main ( ) {
 
                     // Self shadow
                     if ( ray_intersects( &bounce, object ) && bounce.hit.distance < light_distance ) {
-                        frame_buffer[ y ][ x ] = ( color ) { 0, 0, 0, 255 };
+                        frame_buffer[ y ][ x ] = ( color ) { 0, 0, 0 };
                     }
                     // Direct Light
                     else {
@@ -260,7 +260,7 @@ int main ( ) {
 
                         int p = dot * 255;
 
-                        frame_buffer[ y ][ x ] = ( color ) { p, p, p, 255 };
+                        frame_buffer[ y ][ x ] = ( color ) { p, p, p };
                     }
                 }
             }
@@ -268,49 +268,45 @@ int main ( ) {
 
         // Post processing
         char out_buffer[ height ][ width ];
-        memset( out_buffer, BG_CHAR, width * height );
-
         for ( int y = 0; y < height; y++ ) {
             for ( int x = 0; x < width; x++ ) {
                 color p = frame_buffer[ y ][ x ];
 
-                if ( p.a != 0 ) {
-                    int c; // char to print for this pixel
+                int c; // char to print for this pixel
 
-                    if ( !options.dither_mode ) {
-                            c = p.r * options.max_chars / 255;
+                if ( !options.dither_mode ) {
+                        c = p.r * options.max_chars / 255;
 
-                            if ( c == options.max_chars )
-                                c--;
-                    }
-                    else {
-                        float threshold;
-
-                        switch( options.dither_mode ) {
-                            case 1:
-                                threshold = bayer2[ y % 2 ][ x % 2 ];
-                            break;
-                            case 2:
-                                threshold = bayer4[ y % 4 ][ x % 4 ];
-                            break;
-                            default:
-                                threshold = bayer8[ y % 8 ][ x % 8 ];
-                            break;
-                        }
-
-                        float step = (float)255 / ( options.max_chars - 1 );
-                        float o = p.r + threshold * step;
-
-                        c = o / 255 * ( options.max_chars - 1 );
-                    }
-
-                    if ( c < options.max_chars / 2 )
-                        c = c * (float)( GRADIENT_LENGTH ) / options.max_chars;
-                    else
-                        c = ( c + 1 ) * (float)( GRADIENT_LENGTH ) / options.max_chars - 1;
-
-                    out_buffer[ y ][ x ] = CHAR_GRADIENT[ c ];
+                        if ( c == options.max_chars )
+                            c--;
                 }
+                else {
+                    float threshold;
+
+                    switch( options.dither_mode ) {
+                        case 1:
+                            threshold = bayer2[ y % 2 ][ x % 2 ];
+                        break;
+                        case 2:
+                            threshold = bayer4[ y % 4 ][ x % 4 ];
+                        break;
+                        default:
+                            threshold = bayer8[ y % 8 ][ x % 8 ];
+                        break;
+                    }
+
+                    float step = (float)255 / ( options.max_chars - 1 );
+                    float o = p.r + threshold * step;
+
+                    c = o / 255 * ( options.max_chars - 1 );
+                }
+
+                if ( c < options.max_chars / 2 )
+                    c = c * (float)( GRADIENT_LENGTH ) / options.max_chars;
+                else
+                    c = ( c + 1 ) * (float)( GRADIENT_LENGTH ) / options.max_chars - 1;
+
+                out_buffer[ y ][ x ] = CHAR_GRADIENT[ c ];
             }
         }
 

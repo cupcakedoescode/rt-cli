@@ -4,15 +4,14 @@
 #include "console.h"
 
 #define CHAR_RATIO 2.2
-#define BG_CHAR ' '
 //#define CHAR_GRADIENT " .:/?k38#"
 //#define CHAR_GRADIENT " .-<l\%VUW#"
 //#define CHAR_GRADIENT ".;!l\%38#"
-//#define CHAR_GRADIENT " . ; ! lt\%F3U8A#"
 //#define CHAR_GRADIENT " .:,;\"*!/{l\%7hQA#"
-//#define CHAR_GRADIENT " .';\"*!<ix=oX68#"
-#define CHAR_GRADIENT " *xX#"
-#define GRADIENT_LENGTH 5
+#define CHAR_GRADIENT " .';\"*!<ix=oX68#"
+//#define CHAR_GRADIENT " *xX#"
+
+#define GRADIENT_LENGTH (int)strlen( CHAR_GRADIENT )
 
 struct options {
     bool pause;
