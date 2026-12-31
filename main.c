@@ -63,7 +63,13 @@ static const float bayer16[16][16] = {
 };
 
 // Console display
-#define CONSOLE_WELCOME_MESSAGE "hi hi! welcome to my project :3c\nuse WASD to move and the arrow keys to look around!!\nalso tab to open the console and $help to see the available commands!! ( PgUp / PgDown to scroll)"
+char* CONSOLE_WELCOME_MESSAGE[] = {
+    "hi hi! welcome to my project :3c",
+    "use WASD to move and the arrow keys to look around!!",
+    "also tab to open the console and $help to see the available commands!!",
+    "( PgUp / PgDown to scroll)",
+    NULL
+};
 
 #define CONSOLE_PADDING_RIGHT 3
 #define CONSOLE_PADDING_LEFT 1
@@ -136,12 +142,13 @@ int main ( ) {
     struct options options = {
         .pause = false,
         .show_debug = false,
-        .dither = 2,
-        .chars = 3,
+        .show_logs = true,
+        .dither_mode = 2,
+        .max_chars = 3,
         .is_running = true,
         .fov = 90,
 
-        .test = false
+        .test_scene = false
     };
 
     struct camera camera = {
@@ -162,7 +169,9 @@ int main ( ) {
         .cursor_time = 0.0,
         .open = false
     };
-    console_log( &console, CONSOLE_WELCOME_MESSAGE );
+
+	for ( int i = 0; CONSOLE_WELCOME_MESSAGE[ i ] != NULL; i++ )
+	    console_log( &console, CONSOLE_WELCOME_MESSAGE[ i ] );
 
     write( STDOUT_FILENO, "\x1b[2J", 5 ); // clear screen
 
@@ -211,7 +220,7 @@ int main ( ) {
         // Per "pixel" (character) loop
         for ( int y = 0; y < height; y++ ) {
             for ( int x = 0; x < width; x++ ) {
-                if ( options.test ) {
+                if ( options.test_scene ) {
                     frame_buffer[ y ][ x ] = ( color ) { (float)x / width * 255, 0, 0, 255 };
                     continue;
                 }
@@ -273,16 +282,16 @@ int main ( ) {
                 if ( p.a != 0 ) {
                     int c; // char to print for this pixel
 
-                    if ( !options.dither ) {
-                            c = p.r * options.chars / 255;
+                    if ( !options.dither_mode ) {
+                            c = p.r * options.max_chars / 255;
 
-                            if ( c == options.chars )
+                            if ( c == options.max_chars )
                                 c--;
                     }
                     else {
                         float threshold;
 
-                        switch( options.dither ) {
+                        switch( options.dither_mode ) {
                             case 1:
                                 threshold = bayer2[ y % 2 ][ x % 2 ];
                             break;
@@ -297,16 +306,16 @@ int main ( ) {
                             break;
                         }
 
-                        float step = (float)255 / ( options.chars - 1 );
+                        float step = (float)255 / ( options.max_chars - 1 );
                         float o = p.r + threshold * step;
 
-                        c = o / 255 * ( options.chars - 1 );
+                        c = o / 255 * ( options.max_chars - 1 );
                     }
 
-                    if ( c < options.chars / 2 )
-                        c = c * (float)( GRADIENT_LENGTH ) / options.chars;
+                    if ( c < options.max_chars / 2 )
+                        c = c * (float)( GRADIENT_LENGTH ) / options.max_chars;
                     else
-                        c = ( c + 1 ) * (float)( GRADIENT_LENGTH ) / options.chars - 1;
+                        c = ( c + 1 ) * (float)( GRADIENT_LENGTH ) / options.max_chars - 1;
 
                     out_buffer[ y ][ x ] = CHAR_GRADIENT[ c ];
                 }
@@ -342,26 +351,28 @@ int main ( ) {
             y += draw_string( width, height, out_buffer, 0, y, width, false, "[ %.1f FOV ] [ w = %d, h = %d] [ ratio = %.2f ]", options.fov, width, height, (float)width/height/CHAR_RATIO );
             y += draw_string( width, height, out_buffer, 0, y, width, false, "[ key = \"%.2x%.2x%.2x%.2x%.2x%.2x\" ]", last_key[0], last_key[1], last_key[2], last_key[3], last_key[4], last_key[5] );
             y += draw_string( width, height, out_buffer, 0, y, width, false, "[ cam pos %.1f %.1f %.1f ] [ cam dir %.1f %.1f %.1f ]", camera.position.x, camera.position.y, camera.position.z, camera.rotation.x, camera.rotation.y, camera.rotation.z );
-            y += draw_string( width, height, out_buffer, 0, y, width, false, "[ dither = %d ]", options.dither );
-            if ( console.open) y += draw_string( width, height, out_buffer, 0, y, width, false, "[ con.cursor = %d ] [ con.seek = %d ]", console.cursor, console.seek );
+            y += draw_string( width, height, out_buffer, 0, y, width, false, "[ dither = %d ]", options.dither_mode );
+            if ( console.open) y += draw_string( width, height, out_buffer, 0, y, width, false, "[ con.cursor = %d ] [ con.seek = %d ] [ con.scroll = %d ]", console.cursor, console.seek, console.scroll );
         }
 
         // Logs
-        int y = height-1 - ( console.open ? CONSOLE_LOG_PADDING_BOTTOM_OPEN : CONSOLE_LOG_PADDING_BOTTOM );
-        int max_x = console.open ? CONSOLE_LOG_WIDTH_OPEN : CONSOLE_LOG_WIDTH;
-        if ( max_x > width - CONSOLE_PADDING_LEFT - CONSOLE_PADDING_RIGHT ) max_x = width - CONSOLE_PADDING_LEFT - CONSOLE_PADDING_RIGHT;
-        int top = y - ( console.open ? CONSOLE_VISIBLE_LOGS_OPEN : CONSOLE_VISIBLE_LOGS );
+        if ( options.show_logs || console.open ) {
+	        int y = height-1 - ( console.open ? CONSOLE_LOG_PADDING_BOTTOM_OPEN : CONSOLE_LOG_PADDING_BOTTOM );
+	        int max_x = console.open ? CONSOLE_LOG_WIDTH_OPEN : CONSOLE_LOG_WIDTH;
+	        if ( max_x > width - CONSOLE_PADDING_LEFT - CONSOLE_PADDING_RIGHT ) max_x = width - CONSOLE_PADDING_LEFT - CONSOLE_PADDING_RIGHT;
+	        int top = y - ( console.open ? CONSOLE_VISIBLE_LOGS_OPEN : CONSOLE_VISIBLE_LOGS );
 
-        for ( int i = 0; i <= CONSOLE_LOGS_HISTORY; i++ ) {
-            if ( *console.logs[i] == '\0' )
-                break;
+	        for ( int i = console.scroll; i <= CONSOLE_LOGS_HISTORY + console.scroll; i++ ) {
+	            if ( *console.logs[ i ] == '\0' )
+	                break;
 
-            y -= draw_string( width, height, NULL, CONSOLE_PADDING_LEFT, y, max_x, true, console.logs[i] );
+	            y -= draw_string( width, height, NULL, CONSOLE_PADDING_LEFT, y, max_x, true, console.logs[ i ] );
 
-            if ( y < top || y < 0 )
-                break;
+	            if ( y < top || y < 0 )
+	                break;
 
-            draw_string( width, height, out_buffer, CONSOLE_PADDING_LEFT, y, max_x, true, console.logs[i] );
+	            draw_string( width, height, out_buffer, CONSOLE_PADDING_LEFT, y, max_x, true, console.logs[ i ] );
+	        }
         }
 
         // Console

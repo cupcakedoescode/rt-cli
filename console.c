@@ -37,6 +37,7 @@ void console_log( struct console* console, const char* in, ... ) {
         strcpy( console->logs[i], console->logs[i-1] );
 
     strcpy( console->logs[0], str );
+    console->log_count++;
 
     va_end( args );
 }
@@ -79,6 +80,14 @@ bool console_update( struct console* console, const char* key, const double delt
 
             return true;
         }
+    }
+    else if ( !strcmp( key, "\x1b[5~" ) ) { // pg up
+        if ( console->scroll < console->log_count - 1 )
+            console->scroll++;
+    }
+    else if ( !strcmp( key, "\x1b[6~" ) ) { // pg down
+        if ( console->scroll > 0 )
+            console->scroll--;
     }
     else if ( !strcmp( key, "\x1b[D" ) ) { // left arrow
         if ( console->cursor > 0 )

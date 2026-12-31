@@ -17,12 +17,13 @@
 struct options {
     bool pause;
     bool show_debug;
-    int dither;
-    int chars;
+    bool show_logs;
+    int dither_mode;
+    int max_chars;
     bool is_running;
     float fov;
 
-    bool test;
+    bool test_scene;
 };
 
 void read_command( const char* command, struct options* options, struct console* console );

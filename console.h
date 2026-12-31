@@ -13,6 +13,7 @@ struct console {
     int cursor, seek, scroll;
     double cursor_time;
     bool open;
+    int log_count;
 };
 
 void console_command( struct console*, const char* in );
