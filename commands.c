@@ -8,15 +8,19 @@
 
 #define COMMAND_PREFIX '$'
 #define HELP_FORMAT " > $%s - %s\n"
+#define HELP_FORMAT_LAST " > $%s - %s"
 
 #define TODO_FORMAT " > %s,\n"
+#define TODO_FORMAT_LAST " > %s"
 char* STUFF_TODO[] = {
-    "accept command suggestions",
+	"help <command> support",
     "support multiple-object ray intersection",
     "polygon-ray intersection",
+    "replace command responses with constant variables",
+    "accept command suggestions",
     "commands with optional arguments",
     "set minimum terminal size",
-    "replace command messages with constant variables",
+    "save settings to settings.json",
     "add a python script to auto-select characters?",
     NULL
 };
@@ -67,8 +71,10 @@ void read_command( const char* command, struct options* options, struct console*
 
     command++;
     if ( !strcmp( command, commands[ HELP ].command ) ) {
-        for ( int i = 0; i < NUM_COMMANDS; i++ )
-            console_log( console, HELP_FORMAT, commands[i].suggestion, commands[i].description );
+        for ( int i = 0; i < NUM_COMMANDS - 1; i++ )
+            console_log( console, HELP_FORMAT, commands[ i ].suggestion, commands[ i ].description );
+
+        console_log( console, HELP_FORMAT_LAST, commands[ NUM_COMMANDS - 1 ].suggestion, commands[ NUM_COMMANDS - 1 ].description );
     }
     else if ( !strcmp( command, commands[ TOGGLE_PAUSE ].command ) ) {
         options->pause = !options->pause;
@@ -136,10 +142,12 @@ void read_command( const char* command, struct options* options, struct console*
     }
     else if ( !strcmp( command, commands[ TODO ].command ) ) {
         int i = 0;
-        while ( STUFF_TODO[ i ] != NULL ) {
+        while ( STUFF_TODO[ i + 1 ] != NULL ) {
             console_log( console, TODO_FORMAT, STUFF_TODO[ i ] );
             i++;
         }
+
+        console_log( console, TODO_FORMAT_LAST, STUFF_TODO[ i ] );
     }
     else {
         console_log(console, "!invalid or incomplete command");

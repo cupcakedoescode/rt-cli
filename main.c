@@ -2,6 +2,7 @@
 #include <time.h>      // clock_gettime()
 #include <unistd.h>    // usleep()
 #include <string.h>    // memset() / strcmp()
+#include <stdlib.h>     // rand()
 
 #include "vec3.h"
 #include "ray.h"
@@ -11,9 +12,14 @@
 #include "commands.h"
 
 // Rendering
-#define DEG_TO_RAD(d) ((float) d / 180 * M_PI)
+#define DEG_TO_RAD( d ) ( (float)( (int)( d ) % 360 ) / 180 * M_PI )
+#define RAD_TO_DEG( r ) ( (int)( (float)( r ) / M_PI * 180 ) % 360 )
 #define RAY_PUSH_OUT 1e-7  // very small value that still works from over 10k units away
 #define MIN_FRAMETIME 16.6 // ~60fps
+
+#define NUM_SPHERES 10
+#define SPHERE_DISPERSION_X 2
+#define SPHERE_DISPERSION_Z 2
 
 #define B2( i ) ( (i + 0.5) / 4 )
 #define B4( i ) ( (i + 0.5) / 16 )
@@ -73,11 +79,62 @@ char* CONSOLE_WELCOME_MESSAGE[] = {
 #define MOVEMENT_SMOOTHING 7
 #define ROTATION_SMOOTHING 3
 
-typedef struct {
-    int r, g, b;
-} color;
+#define CAMERA_JUMP_SPEED 10
+#define CAMERA_GRAVITY_SPEED 22
+
+#define CAMERA_MOVE_GRID 1
+
+#define CAMERA_X_ROTATION_INC M_PI / 6
+#define CAMERA_Y_ROTATION_INC M_PI / 4
+#define CAMERA_X_ROTATION_MAX 2 * M_PI / 6
+#define CAMERA_X_ROTATION_MIN -2 * M_PI / 6
+
+color hsv_to_rgb( const int h, const int s, const int v ) {
+    color rgb;
+    unsigned char region, remainder, p, q, t;
+
+    if (s == 0)
+    {
+        rgb.r = v;
+        rgb.g = v;
+        rgb.b = v;
+        return rgb;
+    }
+    
+    region = h / 43;
+    remainder = (h - (region * 43)) * 6; 
+    
+    p = (v * (255 - s)) >> 8;
+    q = (v * (255 - ((s * remainder) >> 8))) >> 8;
+    t = (v * (255 - ((s * (255 - remainder)) >> 8))) >> 8;
+    
+    switch (region)
+    {
+        case 0:
+            rgb.r = v; rgb.g = t; rgb.b = p;
+            break;
+        case 1:
+            rgb.r = q; rgb.g = v; rgb.b = p;
+            break;
+        case 2:
+            rgb.r = p; rgb.g = v; rgb.b = t;
+            break;
+        case 3:
+            rgb.r = p; rgb.g = q; rgb.b = v;
+            break;
+        case 4:
+            rgb.r = t; rgb.g = p; rgb.b = v;
+            break;
+        default:
+            rgb.r = v; rgb.g = p; rgb.b = q;
+            break;
+    }
+    
+    return rgb;
+}
 
 struct camera {
+	float y_speed;
     vec3 position;
     vec3 rotation;
 };
@@ -86,31 +143,34 @@ void move_camera( struct camera* camera, char* key ) {
     vec3 forward = { 0, 0, 1 };
     forward = vec3_rotate_y( forward, camera->rotation.y );
     vec3 right = vec3_rotate_y( forward, M_PI / 2 );
-    forward = vec3_rotate_x( forward, camera->rotation.x );
 
-    if ( !strcmp( key, "\x1b[A" ) ) { // up arrow
-        camera->rotation.x -= M_PI / 6;
+    if ( !strcmp( key, "\e[A" ) ) { // up arrow
+        camera->rotation.x = fmaxf( CAMERA_X_ROTATION_MIN, camera->rotation.x - CAMERA_X_ROTATION_INC );
     }
-    else if ( !strcmp( key, "\x1b[B" ) ) { // down arrow
-        camera->rotation.x += M_PI / 6;
+    else if ( !strcmp( key, "\e[B" ) ) { // down arrow
+        camera->rotation.x = fminf( camera->rotation.x + CAMERA_X_ROTATION_INC, CAMERA_X_ROTATION_MAX );
     }
-    else if ( !strcmp( key, "\x1b[C" ) ) { // right arrow
-        camera->rotation.y += M_PI / 4;
+    else if ( !strcmp( key, "\e[C" ) ) { // right arrow
+        camera->rotation.y += CAMERA_Y_ROTATION_INC;
     }
-    else if ( !strcmp( key, "\x1b[D" ) ) { // left arrow
-        camera->rotation.y -= M_PI / 4;
+    else if ( !strcmp( key, "\e[D" ) ) { // left arrow
+        camera->rotation.y -= CAMERA_Y_ROTATION_INC;
     }
     else if ( !strcmp( key, "w" ) ) {
-        camera->position = vec3_add( camera->position, forward );
+        camera->position = vec3_add( camera->position, vec3_mult( forward, CAMERA_MOVE_GRID / cos( fmod( camera->rotation.y, M_PI/2 ) ) ) );
     }
     else if ( !strcmp( key, "s" ) ) {
-        camera->position = vec3_sub( camera->position, forward );
+        camera->position = vec3_sub( camera->position, vec3_mult( forward, CAMERA_MOVE_GRID / cos( fmod( camera->rotation.y, M_PI/2 ) ) ) );
     }
     else if ( !strcmp( key, "a" ) ) {
-        camera->position = vec3_sub( camera->position, right );
+        camera->position = vec3_sub( camera->position, vec3_mult( right, CAMERA_MOVE_GRID / cos( fmod( camera->rotation.y, M_PI/2 ) ) ) );
     }
     else if ( !strcmp( key, "d" ) ) {
-        camera->position = vec3_add( camera->position, right );
+        camera->position = vec3_add( camera->position, vec3_mult( right, CAMERA_MOVE_GRID / cos( fmod( camera->rotation.y, M_PI/2 ) ) ) );
+    }
+    else if ( !strcmp( key, " " ) ) {
+    	if ( camera->position.y == 0 )
+	        camera->y_speed = CAMERA_JUMP_SPEED;
     }
 }
 
@@ -122,6 +182,19 @@ int main ( ) {
     double uptime = 0.0, delta_time = 0.0;
     double gametime = 0.0, game_delta_time = 0.0;
     int width, height;
+
+	// Objects
+	sphere spheres[ NUM_SPHERES ];
+	for ( int i = 0; i < NUM_SPHERES; i++ )
+		spheres[ i ] = (sphere) {
+		    .center = {
+				(float)rand() / RAND_MAX * 2 * SPHERE_DISPERSION_X - SPHERE_DISPERSION_X,
+				-1.5,
+				(float)rand() / RAND_MAX * 2 * SPHERE_DISPERSION_Z - SPHERE_DISPERSION_Z
+	    	},
+    		.radius = 0.2,
+	    	.color = hsv_to_rgb( rand() % 255, 255, 255 )
+    	};
 
     // Controllable
     struct options options = {
@@ -137,14 +210,15 @@ int main ( ) {
     };
 
     struct camera camera = {
-        .position = { 0, 0.5, -5 },
-        .rotation = { 0, 0, 0 }
+    	.y_speed = 0.0,
+        .position = { 0.0, 0.0, -5.0 },
+        .rotation = { 0.0, 0.0, 0.0 }
     };
 
 	// Smoothed
-	float fov = 0;
-	vec3 cam_position = { 0, 0, 0 };
-	vec3 cam_rotation = { 0, 0, 0 };
+	float fov = 0.0;
+	vec3 cam_position = { 0.0, 0.0, 0.0 };
+	vec3 cam_rotation = { 0.0, 0.0, 0.0 };
 
     // Debug
     char last_key[KEY_MAX_SIZE] = "";
@@ -163,12 +237,12 @@ int main ( ) {
 	for ( int i = 0; CONSOLE_WELCOME_MESSAGE[ i ] != NULL; i++ )
 	    console_log( &console, CONSOLE_WELCOME_MESSAGE[ i ] );
 
-    write( STDOUT_FILENO, "\x1b[2J", 5 ); // clear screen
+    write( STDOUT_FILENO, "\e[2J", 5 ); // clear screen
 
     // Main loop
     while ( options.is_running ) {
         // clear screen but different
-        write( STDOUT_FILENO, "\x1b[H", 4 );
+        write( STDOUT_FILENO, "\e[H", 4 );
 
         get_window_size( &width, &height );
         color frame_buffer[ height ][ width ] = { };
@@ -178,12 +252,7 @@ int main ( ) {
         gametime += game_delta_time;
         clock_gettime( CLOCK_MONOTONIC, &frame_start );
 
-        // Objects
-        sphere object = {
-            { 2*cos( gametime * 2 ), fabs( sin( gametime * 5 ) ), 2*sin( gametime *2 ) },
-            0.5
-        };
-        vec3 light = { -3, 3, -3 };
+vec3 light = { SPHERE_DISPERSION_X * sin( gametime ), -0.5, SPHERE_DISPERSION_Z * cos( gametime ) };
 
         // Input
         char key[ KEY_MAX_SIZE ];
@@ -207,7 +276,11 @@ int main ( ) {
             move_camera( &camera, key );
         }
 
-		// Smoothen movement
+		// Apply movement
+		camera.y_speed -= CAMERA_GRAVITY_SPEED * delta_time;
+		camera.position.y = fmaxf( 0, camera.position.y + camera.y_speed * delta_time );
+		cam_position.y = camera.position.y;
+
 		fov = fov + ( ( options.fov - fov ) * delta_time * FOV_SMOOTHING );
 		cam_position = vec3_add( cam_position, vec3_mult( vec3_sub( camera.position, cam_position ), delta_time * MOVEMENT_SMOOTHING ) );
 		cam_rotation = vec3_add( cam_rotation, vec3_mult( vec3_sub( camera.rotation, cam_rotation ), delta_time * ROTATION_SMOOTHING ) );
@@ -240,7 +313,7 @@ int main ( ) {
                     .hit = { } // return value
                 };
 
-                if ( ray_intersects( &cam_ray, object ) ) {
+                if ( trace_ray( &cam_ray, spheres, NUM_SPHERES ) ) {
                     ray bounce;
                     bounce.orig = vec3_add( cam_ray.hit.point, vec3_mult( cam_ray.hit.normal, RAY_PUSH_OUT ) );
 
@@ -250,32 +323,33 @@ int main ( ) {
                     bounce.dir = vec3_normalize( light_dir );
 
                     // Self shadow
-                    if ( ray_intersects( &bounce, object ) && bounce.hit.distance < light_distance ) {
-                        frame_buffer[ y ][ x ] = ( color ) { 0, 0, 0 };
+                    if ( trace_ray( &bounce, spheres, NUM_SPHERES ) && bounce.hit.distance < light_distance ) {
+                        frame_buffer[ y ][ x ] = ( color ) { 10, 0, 0 };
                     }
                     // Direct Light
                     else {
                         double dot = fabs( vec3_dot( bounce.dir, cam_ray.hit.normal ) );
                         dot = fminf( dot, 1 );
 
-                        int p = dot * 255;
+//                        int p = dot * 255;
 
-                        frame_buffer[ y ][ x ] = ( color ) { p, p, p };
+                        frame_buffer[ y ][ x ] = ( color ) { cam_ray.hit.color.r * dot, cam_ray.hit.color.g * dot, cam_ray.hit.color.b * dot };
                     }
                 }
             }
         }
 
         // Post processing
-        char out_buffer[ height ][ width ];
+        char(* out_buffer) [ width * MAX_COLOR_SIZE ] = calloc( height, width * MAX_COLOR_SIZE );
         for ( int y = 0; y < height; y++ ) {
             for ( int x = 0; x < width; x++ ) {
                 color p = frame_buffer[ y ][ x ];
+                int brightness = ( p.r + p.g + p.b ) / 3;
 
                 int c; // char to print for this pixel
 
                 if ( !options.dither_mode ) {
-                        c = p.r * options.max_chars / 255;
+                        c = brightness * options.max_chars / 255;
 
                         if ( c == options.max_chars )
                             c--;
@@ -296,7 +370,7 @@ int main ( ) {
                     }
 
                     float step = (float)255 / ( options.max_chars - 1 );
-                    float o = p.r + threshold * step;
+                    float o = brightness + threshold * step;
 
                     c = o / 255 * ( options.max_chars - 1 );
                 }
@@ -306,7 +380,7 @@ int main ( ) {
                 else
                     c = ( c + 1 ) * (float)( GRADIENT_LENGTH ) / options.max_chars - 1;
 
-                out_buffer[ y ][ x ] = CHAR_GRADIENT[ c ];
+                draw_char( width, height, out_buffer, x, y, CHAR_GRADIENT[ c ], p.r, p.g, p.b );
             }
         }
 
@@ -335,12 +409,13 @@ int main ( ) {
             }
 
             int y = 0;
-            y += draw_string( width, height, out_buffer, 0, y, width, false, "[ %dFPS / %.2fms / %.2fms ] [ uptime = %.2fs ]", (int)(1 / delta_time), delta_time * 1000, frame_time * 1000, uptime );
-            y += draw_string( width, height, out_buffer, 0, y, width, false, "[ %.1f FOV ] [ w = %d, h = %d] [ ratio = %.2f ]", fov, width, height, (float)width/height/CHAR_RATIO );
-            y += draw_string( width, height, out_buffer, 0, y, width, false, "[ key = \"%.2x%.2x%.2x%.2x%.2x%.2x\" ]", last_key[0], last_key[1], last_key[2], last_key[3], last_key[4], last_key[5] );
-            y += draw_string( width, height, out_buffer, 0, y, width, false, "[ cam pos %.1f %.1f %.1f ] [ cam dir %.1f %.1f %.1f ]", cam_position.x, cam_position.y, cam_position.z, cam_rotation.x, cam_rotation.y, cam_rotation.z );
-            y += draw_string( width, height, out_buffer, 0, y, width, false, "[ dither = %d ]", options.dither_mode );
-            if ( console.open) y += draw_string( width, height, out_buffer, 0, y, width, false, "[ con.cursor = %d ] [ con.seek = %d ] [ con.scroll = %d ]", console.cursor, console.seek, console.scroll );
+            y += draw_string( width, height, out_buffer, 0, y, width, false, 255, 255, 255, "[ %dFPS / %.2fms / %.2fms ] [ uptime = %.2fs ]", (int)(1 / delta_time), delta_time * 1000, frame_time * 1000, uptime );
+            y += draw_string( width, height, out_buffer, 0, y, width, false, 255, 255, 255, "[ %.1f FOV ] [ w = %d, h = %d] [ ratio = %.2f ]", fov, width, height, (float)width/height/CHAR_RATIO );
+            y += draw_string( width, height, out_buffer, 0, y, width, false, 255, 255, 255, "[ key = \"%.2x%.2x%.2x%.2x%.2x%.2x\" ]", last_key[0], last_key[1], last_key[2], last_key[3], last_key[4], last_key[5] );
+			vec3 rotation = { RAD_TO_DEG( cam_rotation.x ), RAD_TO_DEG( cam_rotation.y ), RAD_TO_DEG( cam_rotation.z ) };
+            y += draw_string( width, height, out_buffer, 0, y, width, false, 255, 255, 255, "[ cam pos %.1f %.1f %.1f ] [ cam dir %.0f %.0f %.0f ]", cam_position.x, cam_position.y, cam_position.z, rotation.x, rotation.y, rotation.z );
+            y += draw_string( width, height, out_buffer, 0, y, width, false, 255, 255, 255, "[ dither = %d ]", options.dither_mode );
+            if ( console.open) y += draw_string( width, height, out_buffer, 0, y, width, false, 255, 255, 255, "[ con.cursor = %d ] [ con.seek = %d ] [ con.scroll = %d ]", console.cursor, console.seek, console.scroll );
         }
 
         // Logs
@@ -354,12 +429,12 @@ int main ( ) {
 	            if ( *console.logs[ i ] == '\0' )
 	                break;
 
-	            y -= draw_string( width, height, NULL, CONSOLE_PADDING_LEFT, y, max_x, true, console.logs[ i ] );
+	            y -= draw_string( width, height, NULL, CONSOLE_PADDING_LEFT, y, max_x, true, 255, 255, 255, console.logs[ i ] );
 
 	            if ( y < top || y < 0 )
 	                break;
 
-	            draw_string( width, height, out_buffer, CONSOLE_PADDING_LEFT, y, max_x, true, console.logs[ i ] );
+	            draw_string( width, height, out_buffer, CONSOLE_PADDING_LEFT, y, max_x, true, 255, 255, 255, console.logs[ i ] );
 	        }
         }
 
@@ -374,9 +449,9 @@ int main ( ) {
                 cursor = max;
             }
 
-            draw_string( width, height, out_buffer, CONSOLE_PADDING_LEFT, height-1 - CONSOLE_PADDING_BOTTOM, width - CONSOLE_PADDING_RIGHT, false, "%s %s", console.seek == 0 ? ">" : "~" , text );
+            draw_string( width, height, out_buffer, CONSOLE_PADDING_LEFT, height-1 - CONSOLE_PADDING_BOTTOM, width - CONSOLE_PADDING_RIGHT, false, 255, 255, 255, "%s %s", console.seek == 0 ? ">" : "~" , text );
             if ( (int)( console.cursor_time * 2 ) % 2 == 0 )
-                out_buffer[ height-1 - CONSOLE_PADDING_BOTTOM ][ cursor + CONSOLE_PADDING_LEFT - 1 ] = '_';
+                draw_char( width, height, out_buffer, cursor + CONSOLE_PADDING_LEFT - 1, height-1 - CONSOLE_PADDING_BOTTOM, '_', 255, 255, 255 );
 
             if ( console.seek == 0 ) {
                 char command[ CONSOLE_MAX_LINE ];
@@ -385,10 +460,11 @@ int main ( ) {
 
                 const char* suggestion = suggest_command( command );
                 if ( *suggestion != '\0' )
-                    draw_string( width, height, out_buffer, CONSOLE_PADDING_LEFT + 2, height-1 - CONSOLE_SUGGESTION_PADDING_BOTTOM, width - CONSOLE_PADDING_RIGHT, false, "*%s", suggestion );
+                    draw_string( width, height, out_buffer, CONSOLE_PADDING_LEFT + 2, height-1 - CONSOLE_SUGGESTION_PADDING_BOTTOM, width - CONSOLE_PADDING_RIGHT, false, 255, 255, 255, "*%s", suggestion );
             }
         }
 
-        write( STDOUT_FILENO, out_buffer, width * height );
+        write( STDOUT_FILENO, out_buffer, width * height * MAX_COLOR_SIZE );
+        free( out_buffer );
     }
 }

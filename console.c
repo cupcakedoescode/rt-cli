@@ -51,7 +51,7 @@ bool console_update( struct console* console, const char* key, const double delt
     console->cursor_time = 0;
 
     // not up or down arrow = save history
-    if ( strcmp( key, "\x1b[A" ) && strcmp( key, "\x1b[B" ) && console->seek != 0 ) {
+    if ( strcmp( key, "\e[A" ) && strcmp( key, "\e[B" ) && console->seek != 0 ) {
         memset( console->commands[ 0 ], '\0', strlen( console->commands[0] ) );
         strcpy( console->commands[ 0 ], console->commands[ console->seek ] );
         console->seek = 0;
@@ -60,7 +60,7 @@ bool console_update( struct console* console, const char* key, const double delt
 
     const int l = strlen( console->commands[0] );
 
-    if ( !strcmp( key, "\x1b" ) ) { // esc
+    if ( !strcmp( key, "\e" ) ) { // esc
         console->open = false;
 
         memset(console->commands[0], '\0', l );
@@ -81,23 +81,23 @@ bool console_update( struct console* console, const char* key, const double delt
             return true;
         }
     }
-    else if ( !strcmp( key, "\x1b[5~" ) ) { // pg up
+    else if ( !strcmp( key, "\e[5~" ) ) { // pg up
         if ( console->scroll < console->log_count - 1 )
             console->scroll++;
     }
-    else if ( !strcmp( key, "\x1b[6~" ) ) { // pg down
+    else if ( !strcmp( key, "\e[6~" ) ) { // pg down
         if ( console->scroll > 0 )
             console->scroll--;
     }
-    else if ( !strcmp( key, "\x1b[D" ) ) { // left arrow
+    else if ( !strcmp( key, "\e[D" ) ) { // left arrow
         if ( console->cursor > 0 )
             console->cursor--;
     }
-    else if ( !strcmp( key, "\x1b[C" ) ) { // right arrow
+    else if ( !strcmp( key, "\e[C" ) ) { // right arrow
         if ( console->cursor < l )
             console->cursor++;
     }
-    else if ( !strcmp( key, "\x1b[1;5D" ) ) { // ctrl + left
+    else if ( !strcmp( key, "\e[1;5D" ) ) { // ctrl + left
         if ( console->cursor != 0 ) {
             const int c = console->cursor;
             console->cursor--;
@@ -117,7 +117,7 @@ bool console_update( struct console* console, const char* key, const double delt
                 console->cursor++;
         }
     }
-    else if ( !strcmp( key, "\x1b[1;5C" ) ) { // ctrl + right
+    else if ( !strcmp( key, "\e[1;5C" ) ) { // ctrl + right
         if ( console->cursor != l ) {
             console->cursor++;
 
@@ -138,7 +138,7 @@ bool console_update( struct console* console, const char* key, const double delt
     else if ( !strcmp( key, "\x05" ) ) { // ctrl + e
         console->cursor = l;
     }
-    else if ( !strcmp( key, "\x1b[A" ) ) { // up arrow
+    else if ( !strcmp( key, "\e[A" ) ) { // up arrow
         bool found = false;
 
         int i = console->seek + 1;
@@ -152,7 +152,7 @@ bool console_update( struct console* console, const char* key, const double delt
         if ( found )
             console->seek = i;
     }
-    else if ( !strcmp( key, "\x1b[B" ) ) { // down arrow
+    else if ( !strcmp( key, "\e[B" ) ) { // down arrow
         bool found = false;
 
         int i = console->seek - 1;
@@ -178,7 +178,7 @@ bool console_update( struct console* console, const char* key, const double delt
             console->cursor--;
         }
     }
-    else if ( !strcmp( key, "\x1b[3~" ) ) { // del
+    else if ( !strcmp( key, "\e[3~" ) ) { // del
         if ( console->cursor != l ) {
             for( int i = console->cursor; i < l - 1; i++ )
                 console->commands[0][ i ] = console->commands[0][ i+1 ];
@@ -218,7 +218,7 @@ bool console_update( struct console* console, const char* key, const double delt
                 console->commands[0][ i ] = 0;
         }
     }
-    else if ( !strcmp( key, "\x1b[3;5~" ) ) { // ctrl + del
+    else if ( !strcmp( key, "\e[3;5~" ) ) { // ctrl + del
         int r = 0;
 
         // loop until you find a character
