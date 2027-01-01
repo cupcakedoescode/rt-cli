@@ -26,6 +26,8 @@ void setup_input() {
     attr.c_cc[ VMIN ] = 0; // min characters = 0
 
     tcsetattr( STDIN_FILENO, TCSANOW, &attr );
+
+    write(1, "\e[?25l", 6); //hide cursor
 }
 
 void getch( char* key, const int size ) {
@@ -36,17 +38,13 @@ void getch( char* key, const int size ) {
         read( STDIN_FILENO, key + 1, size - 1 );
 }
 
-void draw_char( const int width, const int height, char buffer[ height ][ width * MAX_COLOR_SIZE ], const int x, const int y, const int color, const char c ) {
-    char str[ MAX_COLOR_SIZE ];
-    snprintf( str, MAX_COLOR_SIZE, COLOR_FORMAT, color, c );
-
+void draw_char( const int width, const int height, cell buffer[ height ][ width ], const int x, const int y, const unsigned char color, const char c ) {
 	if ( x >= 0 && x < width && y >= 0 && y < height )
-		for ( int i = 0; i < MAX_COLOR_SIZE && str[ i ] != '\0'; i++ )
-		    buffer[ y ][ x * MAX_COLOR_SIZE + i ] = str[ i ];
+        buffer[ y ][ x ] = (cell) { c, color };
 }
 
 // if buffer == NULL, simply returns how many lines it wouldve printed
-int draw_string ( const int width, const int height, char buffer[ height ][ width * MAX_COLOR_SIZE ], const int x, const int y, const int max_x, const bool wrap_text, const int color, char* in, ... ) {
+int draw_string ( const int width, const int height, cell buffer[ height ][ width ], const int x, const int y, const int max_x, const bool wrap_text, const unsigned char color, char* in, ... ) {
     // extra arguments
     va_list args;
     va_start( args, in );

@@ -15,7 +15,6 @@
 #define TODO_FORMAT_LAST " > %s"
 char* STUFF_TODO[] = {
 	"help <command> support",
-    "support multiple-object ray intersection",
     "polygon-ray intersection",
     "replace command responses with constant variables",
     "accept command suggestions",
@@ -29,6 +28,7 @@ char* STUFF_TODO[] = {
 #define MIN_FOV 10.0
 #define MAX_FOV 170.0
 #define MAX_DITHER 3
+#define MAX_SHADING 2
 
 struct command {
     char* command;
@@ -42,6 +42,7 @@ enum {
     TOGGLE_DEBUG,
     TOGGLE_LOGS,
     TOGGLE_TEST,
+    SET_SHADING,
     SET_DITHER,
     SET_CHARS,
     SET_FOV,
@@ -58,6 +59,7 @@ static struct command commands[] = {
     [ TOGGLE_DEBUG ] = { "debug", "debug [on/true/0/no]", "toggles [sets] the debug menu" },
     [ TOGGLE_LOGS ] = { "logs", "logs [on/true/0/no]", "toggles [sets] showing the console logs when it is not open" },
     [ TOGGLE_TEST ] = { "test", "test [on/true/0/no]", "toggles [sets] the test scene" },
+    [ SET_SHADING ] = { "shade %d", "shade <int>", "sets the shading level (none/self/full)" },
     [ SET_DITHER ] = { "dither %d", "dither <int>", "set the bayer dithering matrix size (2^n, 0 <= n <= 3)" },
     [ SET_CHARS ] = { "chars %d", "chars <int>", "sets the available character (brightness) count for the image" },
     [ SET_FOV ] = { "fov %f", "fov <float>", "changes fov to the given value (between 10 and 170), in degrees" },
@@ -109,6 +111,19 @@ void read_command( const char* command, struct options* options, struct console*
         else
             console_log( console, "!disabled test scene" );
     }
+    else if ( sscanf( command, commands[ SET_SHADING ].command, &options->shading_level ) == 1 ) {
+        if ( options->shading_level < 0 )
+            options->shading_level = 0;
+        else if ( options->shading_level > MAX_SHADING )
+            options->shading_level = MAX_SHADING;
+
+        if ( options->shading_level == 0 )
+            console_log( console, "!shading disabled" );
+        else if ( options->shading_level == 1 )
+            console_log( console, "!using self shadows only" );
+        else
+            console_log( console, "!full shading enabled" );
+    }
     else if ( sscanf( command, commands[ SET_DITHER ].command, &options->dither_mode ) == 1 ) {
         if ( options->dither_mode < 0 )
             options->dither_mode = 0;
@@ -155,17 +170,21 @@ void read_command( const char* command, struct options* options, struct console*
     }
 }
 
-char* suggest_command( char* console ) {
+char* suggest_command( char* console, int cursor ) {
     if ( *console != COMMAND_PREFIX || console[1] == '\0' )
         return "";
 
-    for ( int i = 0; i < NUM_COMMANDS; i++ )
-        if ( sscanf( console + 1, commands[ i ].command ) != 0 ) {
-            if ( strcmp( commands[ i ].command, console + 1 ) )
-                return commands[ i ].suggestion;
-            else
-                return "";
-        }
+    for ( int i = 0; i < NUM_COMMANDS; i++ ) {
+        int l = strcspn( commands[ i ].command, " " );
+
+        if ( cursor - 1 < l )
+            l = cursor - 1;
+        else if ( l != strcspn( console + 1, " " ) )
+            continue;
+
+        if ( !strncmp( console + 1, commands[i].command, l ) )
+            return commands[ i ].suggestion;
+    }
 
     return "";
 }

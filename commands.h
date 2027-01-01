@@ -7,9 +7,10 @@ struct options {
     bool pause;
     bool show_debug;
     bool show_logs;
+    bool is_running;
+    int shading_level;
     int dither_mode;
     int max_chars;
-    bool is_running;
     float fov;
 
     bool test_scene;
@@ -17,6 +18,6 @@ struct options {
 
 void read_command( const char* command, struct options* options, struct console* console );
 
-char* suggest_command( char* console );
+char* suggest_command( char* console, int cursor );
 
 #endif

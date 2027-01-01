@@ -18,9 +18,11 @@
 #define RAY_PUSH_OUT 1e-7  // very small value that still works from over 10k units away
 #define MIN_FRAMETIME 16.6 // ~60fps
 
-#define NUM_SPHERES 10
-#define SPHERE_DISPERSION_X 2
-#define SPHERE_DISPERSION_Z 2
+#define MIN_LIGHT 0.1
+#define NUM_SPHERES 25
+#define SPHERE_DISPERSION_X 10
+#define SPHERE_DISPERSION_Z 10
+#define SPHERE_RADIUS 0.7
 
 #define B2( i ) ( (i + 0.5) / 4 )
 #define B4( i ) ( (i + 0.5) / 16 )
@@ -143,14 +145,14 @@ int main ( ) {
 
 	// Objects
 	sphere spheres[ NUM_SPHERES ];
-	for ( int i = 0; i < NUM_SPHERES; i++ )
+	for ( int i = 2; i < NUM_SPHERES; i++ )
 		spheres[ i ] = (sphere) {
 		    .center = {
 				(float)rand() / RAND_MAX * 2 * SPHERE_DISPERSION_X - SPHERE_DISPERSION_X,
 				-0.5,
 				(float)rand() / RAND_MAX * 2 * SPHERE_DISPERSION_Z - SPHERE_DISPERSION_Z
 	    	},
-    		.radius = 0.2,
+    		.radius = SPHERE_RADIUS,
 	    	.color = { rand() % MAX_COLOR, 1 }
     	};
 
@@ -160,6 +162,7 @@ int main ( ) {
         .show_debug = false,
         .show_logs = true,
         .dither_mode = 2,
+        .shading_level = 2,
         .max_chars = 3,
         .is_running = true,
         .fov = 90,
@@ -203,15 +206,14 @@ int main ( ) {
         write( STDOUT_FILENO, "\e[H", 4 );
 
         get_window_size( &width, &height );
-//        color(* frame_buffer) [ width * MAX_COLOR_SIZE ] = calloc( height, width * MAX_COLOR_SIZE );
-        color frame_buffer[ height ][ width ] = { };
+        color(* frame_buffer) [ width ] = calloc( height, width * sizeof( color ) );
 
         // Time
         uptime += delta_time;
         gametime += game_delta_time;
         clock_gettime( CLOCK_MONOTONIC, &frame_start );
 
-vec3 light = { SPHERE_DISPERSION_X * sin( gametime ), 1.0, SPHERE_DISPERSION_Z * cos( gametime ) };
+        vec3 light = { SPHERE_DISPERSION_X * sin( gametime ), 1.0, SPHERE_DISPERSION_Z * cos( gametime ) };
 
         // Input
         char key[ KEY_MAX_SIZE ];
@@ -273,6 +275,11 @@ vec3 light = { SPHERE_DISPERSION_X * sin( gametime ), 1.0, SPHERE_DISPERSION_Z *
                 };
 
                 if ( trace_ray( &cam_ray, spheres, NUM_SPHERES ) ) {
+                    if ( !options.shading_level ) {
+                        frame_buffer[ y ][ x ] = cam_ray.hit.color;
+                        continue;
+                    }
+
                     ray bounce;
                     bounce.orig = vec3_add( cam_ray.hit.point, vec3_mult( cam_ray.hit.normal, RAY_PUSH_OUT ) );
 
@@ -282,22 +289,21 @@ vec3 light = { SPHERE_DISPERSION_X * sin( gametime ), 1.0, SPHERE_DISPERSION_Z *
                     bounce.dir = vec3_normalize( light_dir );
 
                     // Self shadow
-                    if ( trace_ray( &bounce, spheres, NUM_SPHERES ) && bounce.hit.distance < light_distance ) {
-                        frame_buffer[ y ][ x ] = ( color ) { cam_ray.hit.color.color, 0.1 * cam_ray.hit.color.brightness };
+                    if ( options.shading_level == 2 && trace_ray( &bounce, spheres, NUM_SPHERES ) && bounce.hit.distance < light_distance ) {
+                        frame_buffer[ y ][ x ] = ( color ) { cam_ray.hit.color.color, MIN_LIGHT };
                     }
                     // Direct Light
                     else {
-                        double dot = fabs( vec3_dot( bounce.dir, cam_ray.hit.normal ) );
-                        dot = fminf( dot, 1 );
+                        double dot = fmaxf( 0, vec3_dot( bounce.dir, cam_ray.hit.normal ) );
 
-                        frame_buffer[ y ][ x ] = ( color ) { cam_ray.hit.color.color, dot };
+                        frame_buffer[ y ][ x ] = ( color ) { cam_ray.hit.color.color, fmaxf( MIN_LIGHT, dot ) };
                     }
                 }
             }
         }
 
         // Post processing
-        char(* out_buffer) [ width * MAX_COLOR_SIZE ] = calloc( height, width * MAX_COLOR_SIZE );
+        cell(* cells) [ width ] = calloc( height, width * sizeof( cells ) );
         for ( int y = 0; y < height; y++ ) {
             for ( int x = 0; x < width; x++ ) {
                 color p = frame_buffer[ y ][ x ];
@@ -336,7 +342,7 @@ vec3 light = { SPHERE_DISPERSION_X * sin( gametime ), 1.0, SPHERE_DISPERSION_Z *
                 else
                     c = ( c + 1 ) * (float)( GRADIENT_LENGTH ) / options.max_chars - 1;
 
-                draw_char( width, height, out_buffer, x, y, p.color, CHAR_GRADIENT[ c ] );
+                draw_char( width, height, cells, x, y, p.color, CHAR_GRADIENT[ c ] );
             }
         }
 
@@ -365,13 +371,13 @@ vec3 light = { SPHERE_DISPERSION_X * sin( gametime ), 1.0, SPHERE_DISPERSION_Z *
             }
 
             int y = 0;
-            y += draw_string( width, height, out_buffer, 0, y, width, false, TEXT_COLOR, "[ %dFPS / %.2fms / %.2fms ] [ uptime = %.2fs ]", (int)(1 / delta_time), delta_time * 1000, frame_time * 1000, uptime );
-            y += draw_string( width, height, out_buffer, 0, y, width, false, TEXT_COLOR, "[ %.1f FOV ] [ w = %d, h = %d] [ ratio = %.2f ]", fov, width, height, (float)width/height/CHAR_RATIO );
-            y += draw_string( width, height, out_buffer, 0, y, width, false, TEXT_COLOR, "[ key = \"%.2x%.2x%.2x%.2x%.2x%.2x\" ]", last_key[0], last_key[1], last_key[2], last_key[3], last_key[4], last_key[5] );
+            y += draw_string( width, height, cells, 0, y, width, false, TEXT_COLOR, "[ %dFPS / %.2fms / %.2fms ] [ uptime = %.2fs ]", (int)(1 / delta_time), delta_time * 1000, frame_time * 1000, uptime );
+            y += draw_string( width, height, cells, 0, y, width, false, TEXT_COLOR, "[ %.1f FOV ] [ w = %d, h = %d] [ ratio = %.2f ]", fov, width, height, (float)width/height/CHAR_RATIO );
+            y += draw_string( width, height, cells, 0, y, width, false, TEXT_COLOR, "[ key = \"%.2x%.2x%.2x%.2x%.2x%.2x\" ]", last_key[0], last_key[1], last_key[2], last_key[3], last_key[4], last_key[5] );
 			vec3 rotation = { RAD_TO_DEG( cam_rotation.x ), RAD_TO_DEG( cam_rotation.y ), RAD_TO_DEG( cam_rotation.z ) };
-            y += draw_string( width, height, out_buffer, 0, y, width, false, TEXT_COLOR, "[ cam pos %.1f %.1f %.1f ] [ cam dir %.0f %.0f %.0f ]", cam_position.x, cam_position.y, cam_position.z, rotation.x, rotation.y, rotation.z );
-            y += draw_string( width, height, out_buffer, 0, y, width, false, TEXT_COLOR, "[ dither = %d ]", options.dither_mode );
-            if ( console.open) y += draw_string( width, height, out_buffer, 0, y, width, false, TEXT_COLOR, "[ con.cursor = %d ] [ con.seek = %d ] [ con.scroll = %d ]", console.cursor, console.seek, console.scroll );
+            y += draw_string( width, height, cells, 0, y, width, false, TEXT_COLOR, "[ cam pos %.1f %.1f %.1f ] [ cam dir %.0f %.0f %.0f ]", cam_position.x, cam_position.y, cam_position.z, rotation.x, rotation.y, rotation.z );
+            y += draw_string( width, height, cells, 0, y, width, false, TEXT_COLOR, "[ dither = %d ]", options.dither_mode );
+            if ( console.open) y += draw_string( width, height, cells, 0, y, width, false, TEXT_COLOR, "[ con.cursor = %d ] [ con.seek = %d ] [ con.scroll = %d ]", console.cursor, console.seek, console.scroll );
         }
 
         // Logs
@@ -390,7 +396,7 @@ vec3 light = { SPHERE_DISPERSION_X * sin( gametime ), 1.0, SPHERE_DISPERSION_Z *
 	            if ( y < top || y < 0 )
 	                break;
 
-	            draw_string( width, height, out_buffer, CONSOLE_PADDING_LEFT, y, max_x, true, TEXT_COLOR, console.logs[ i ] );
+	            draw_string( width, height, cells, CONSOLE_PADDING_LEFT, y, max_x, true, TEXT_COLOR, console.logs[ i ] );
 	        }
         }
 
@@ -405,22 +411,37 @@ vec3 light = { SPHERE_DISPERSION_X * sin( gametime ), 1.0, SPHERE_DISPERSION_Z *
                 cursor = max;
             }
 
-            draw_string( width, height, out_buffer, CONSOLE_PADDING_LEFT, height-1 - CONSOLE_PADDING_BOTTOM, width - CONSOLE_PADDING_RIGHT, false, TEXT_COLOR, "%s %s", console.seek == 0 ? ">" : "~" , text );
+            draw_string( width, height, cells, CONSOLE_PADDING_LEFT, height-1 - CONSOLE_PADDING_BOTTOM, width - CONSOLE_PADDING_RIGHT, false, TEXT_COLOR, "%s %s", console.seek == 0 ? ">" : "~" , text );
             if ( (int)( console.cursor_time * 2 ) % 2 == 0 )
-                draw_char( width, height, out_buffer, cursor + CONSOLE_PADDING_LEFT - 1, height-1 - CONSOLE_PADDING_BOTTOM, TEXT_COLOR, '_' );
+                draw_char( width, height, cells, cursor + CONSOLE_PADDING_LEFT - 1, height-1 - CONSOLE_PADDING_BOTTOM, TEXT_COLOR, '_' );
 
             if ( console.seek == 0 ) {
-                char command[ CONSOLE_MAX_LINE ];
-                strcpy( command, console.commands[ 0 ] );
-                command[ console.cursor ] = '\0';
-
-                const char* suggestion = suggest_command( command );
+                const char* suggestion = suggest_command( console.commands[ 0 ], console.cursor );
                 if ( *suggestion != '\0' )
-                    draw_string( width, height, out_buffer, CONSOLE_PADDING_LEFT + 2, height-1 - CONSOLE_SUGGESTION_PADDING_BOTTOM, width - CONSOLE_PADDING_RIGHT, false, TEXT_COLOR, "*%s", suggestion );
+                    draw_string( width, height, cells, CONSOLE_PADDING_LEFT + 2, height-1 - CONSOLE_SUGGESTION_PADDING_BOTTOM, width - CONSOLE_PADDING_RIGHT, false, TEXT_COLOR, "*%s", suggestion );
             }
         }
 
-        write( STDOUT_FILENO, out_buffer, width * height * MAX_COLOR_SIZE );
-        free( out_buffer );
+        char* out = malloc( height * width * 50 );
+
+        int last_color = -1;
+        size_t n = 0;
+        for ( int y = 0; y < height; y++ ) {
+            for ( int x = 0; x < width; x++ ) {
+                cell cell = cells[y][x];
+
+                if ( cell.c != ' ' && cell.color != last_color ) {
+                    n += sprintf( out + n, "\x1b[38;5;%dm", cell.color );
+                    last_color = cell.color;
+                }
+
+                out[ n++ ] = cell.c;
+            }
+        }
+
+        write( STDOUT_FILENO, out, n );
+
+        free( cells );
+        free( out );
     }
 }
