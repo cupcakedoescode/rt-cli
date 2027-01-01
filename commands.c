@@ -4,7 +4,8 @@
 #include <stdlib.h>   // abs()
 
 #include "commands.h"
-#include "console.h"
+#include "console.h"  // console_log()
+#include "style.h"    // GRADIENT_LENGTH
 
 #define COMMAND_PREFIX '$'
 #define HELP_FORMAT " > $%s - %s\n"

@@ -2,7 +2,8 @@
 #define RAY_H
 
 typedef struct {
-    int r, g, b;
+    int color;
+    float brightness;
 } color;
 
 typedef struct {

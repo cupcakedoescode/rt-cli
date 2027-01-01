@@ -1,17 +1,7 @@
 #ifndef CMD_H
 #define CMD_H
 
-#include "console.h"
-
-#define CHAR_RATIO 2.2
-//#define CHAR_GRADIENT " .:/?k38#"
-//#define CHAR_GRADIENT " .-<l\%VUW#"
-//#define CHAR_GRADIENT ".;!l\%38#"
-//#define CHAR_GRADIENT " .:,;\"*!/{l\%7hQA#"
-#define CHAR_GRADIENT " .';\"*!<ix=oX68#"
-//#define CHAR_GRADIENT " *xX#"
-
-#define GRADIENT_LENGTH (int)strlen( CHAR_GRADIENT )
+#include "console.h" // struct console
 
 struct options {
     bool pause;

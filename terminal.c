@@ -36,9 +36,9 @@ void getch( char* key, const int size ) {
         read( STDIN_FILENO, key + 1, size - 1 );
 }
 
-void draw_char( const int width, const int height, char buffer[ height ][ width * MAX_COLOR_SIZE ], const int x, const int y, const char c, const int r, const int g, const int b ) {
+void draw_char( const int width, const int height, char buffer[ height ][ width * MAX_COLOR_SIZE ], const int x, const int y, const int color, const char c ) {
     char str[ MAX_COLOR_SIZE ];
-    snprintf( str, MAX_COLOR_SIZE, COLOR_FORMAT, r, g, b, c );
+    snprintf( str, MAX_COLOR_SIZE, COLOR_FORMAT, color, c );
 
 	if ( x >= 0 && x < width && y >= 0 && y < height )
 		for ( int i = 0; i < MAX_COLOR_SIZE && str[ i ] != '\0'; i++ )
@@ -46,7 +46,7 @@ void draw_char( const int width, const int height, char buffer[ height ][ width 
 }
 
 // if buffer == NULL, simply returns how many lines it wouldve printed
-int draw_string ( const int width, const int height, char buffer[ height ][ width * MAX_COLOR_SIZE ], const int x, const int y, const int max_x, const bool wrap_text, const int r, const int g, const int b, char* in, ... ) {
+int draw_string ( const int width, const int height, char buffer[ height ][ width * MAX_COLOR_SIZE ], const int x, const int y, const int max_x, const bool wrap_text, const int color, char* in, ... ) {
     // extra arguments
     va_list args;
     va_start( args, in );
@@ -73,7 +73,7 @@ int draw_string ( const int width, const int height, char buffer[ height ][ widt
         }
         else {
             if ( px < max_x && buffer != NULL )
-				draw_char( width, height, buffer, px, py, str[ i ], r, g, b );
+				draw_char( width, height, buffer, px, py, color, str[ i ] );
 
             px++;
         }
