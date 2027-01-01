@@ -11,9 +11,17 @@ struct options {
     int shading_level;
     int dither_mode;
     int max_chars;
+    int scale;
     float fov;
+    float ambient_light;
 
     bool test_scene;
+};
+
+enum {
+	NO_SHADING,
+	SELF_SHADOW,
+	FULL_SHADING
 };
 
 void read_command( const char* command, struct options* options, struct console* console );

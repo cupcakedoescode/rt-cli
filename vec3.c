@@ -56,3 +56,12 @@ vec3 vec3_rotate_z(vec3 point, double ang) {
         point.z
     };
 }
+
+vec3 vec3_lerp( vec3 current, vec3 target, float smoothing, double delta_time ) {
+	float s = smoothing * delta_time;
+	if ( s > 1 )
+		s = 1;
+
+	vec3 delta = vec3_mult( vec3_sub( target, current ), s );
+	return vec3_add( current, delta );
+}

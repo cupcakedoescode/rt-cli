@@ -16,7 +16,9 @@
 char* STUFF_TODO[] = {
 	"help <command> support",
     "polygon-ray intersection",
+	"better upscaling",
     "replace command responses with constant variables",
+	"make command suggestions show available options for the command ($shade NONE, SELF, FULL)",
     "accept command suggestions",
     "commands with optional arguments",
     "set minimum terminal size",
@@ -28,7 +30,6 @@ char* STUFF_TODO[] = {
 #define MIN_FOV 10.0
 #define MAX_FOV 170.0
 #define MAX_DITHER 3
-#define MAX_SHADING 2
 
 struct command {
     char* command;
@@ -45,7 +46,9 @@ enum {
     SET_SHADING,
     SET_DITHER,
     SET_CHARS,
+    SET_SCALE,
     SET_FOV,
+    SET_AMBIENT_LIGHT,
     CLEAR_LOGS,
     TERMINATE,
     TODO,
@@ -62,7 +65,9 @@ static struct command commands[] = {
     [ SET_SHADING ] = { "shade %d", "shade <int>", "sets the shading level (none/self/full)" },
     [ SET_DITHER ] = { "dither %d", "dither <int>", "set the bayer dithering matrix size (2^n, 0 <= n <= 3)" },
     [ SET_CHARS ] = { "chars %d", "chars <int>", "sets the available character (brightness) count for the image" },
+    [ SET_SCALE ] = { "scale %d", "scale <int>", "sets the (square of the) amount of pixels per ray" },
     [ SET_FOV ] = { "fov %f", "fov <float>", "changes fov to the given value (between 10 and 170), in degrees" },
+    [ SET_AMBIENT_LIGHT ] = { "light %f", "light <float>", "sets the ambient light level (between 0 and 1)" },
     [ CLEAR_LOGS ] = { "clear", "clear", "clears the logs from the console (but not the commands)" },
     [ TERMINATE ] = { "exit", "exit", "stops the execution of the program" },
     [ TODO ] = { "todo", "todo", "i have shit to do dont i?" }
@@ -112,10 +117,10 @@ void read_command( const char* command, struct options* options, struct console*
             console_log( console, "!disabled test scene" );
     }
     else if ( sscanf( command, commands[ SET_SHADING ].command, &options->shading_level ) == 1 ) {
-        if ( options->shading_level < 0 )
-            options->shading_level = 0;
-        else if ( options->shading_level > MAX_SHADING )
-            options->shading_level = MAX_SHADING;
+        if ( options->shading_level < NO_SHADING )
+            options->shading_level = NO_SHADING;
+        else if ( options->shading_level > FULL_SHADING )
+            options->shading_level = FULL_SHADING;
 
         if ( options->shading_level == 0 )
             console_log( console, "!shading disabled" );
@@ -143,9 +148,19 @@ void read_command( const char* command, struct options* options, struct console*
 
         console_log( console, "!using %d characters", options->max_chars );
     }
+    else if ( sscanf( command, commands[ SET_SCALE ].command, &options->scale ) == 1 ) {
+        if ( options->scale < 1 )
+            options->scale = 1;
+
+        console_log( console, "!using %d pixels per ray", options->scale*options->scale );
+    }
     else if ( sscanf( command, commands[ SET_FOV ].command, &options->fov ) == 1 ) {
         options->fov = fminf( fmaxf( MIN_FOV, options->fov ), MAX_FOV );
         console_log(console, "!changed fov to %.1f", options->fov);
+    }
+    else if ( sscanf( command, commands[ SET_AMBIENT_LIGHT ].command, &options->ambient_light ) == 1 ) {
+        options->ambient_light = fminf( fmaxf( 0.0, options->ambient_light ), 1.0 );
+        console_log(console, "!ambient light set to %.1f", options->ambient_light);
     }
     else if ( !strcmp( command, commands[ CLEAR_LOGS ].command ) ) {
         memset( console->logs, 0, CONSOLE_LOGS_HISTORY * CONSOLE_MAX_LINE );
@@ -179,7 +194,7 @@ char* suggest_command( char* console, int cursor ) {
 
         if ( cursor - 1 < l )
             l = cursor - 1;
-        else if ( l != strcspn( console + 1, " " ) )
+        else if ( l != (int)strcspn( console + 1, " " ) )
             continue;
 
         if ( !strncmp( console + 1, commands[i].command, l ) )

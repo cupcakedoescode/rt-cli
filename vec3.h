@@ -27,4 +27,6 @@ vec3 vec3_rotate_y(vec3 point, double ang);
 
 vec3 vec3_rotate_z(vec3 point, double ang);
 
+vec3 vec3_lerp( vec3 current, vec3 target, float smoothing, double delta_time );
+
 #endif

@@ -11,17 +11,16 @@
 #include "console.h"
 #include "commands.h"
 #include "style.h"
+#include "camera.h"
+#include "render.h"
 
 // Rendering
-#define DEG_TO_RAD( d ) ( (float)( (int)( d ) % 360 ) / 180 * M_PI )
 #define RAD_TO_DEG( r ) ( (int)( (float)( r ) / M_PI * 180 ) % 360 )
-#define RAY_PUSH_OUT 1e-7  // very small value that still works from over 10k units away
 #define MIN_FRAMETIME 16.6 // ~60fps
 
-#define MIN_LIGHT 0.1
-#define NUM_SPHERES 25
-#define SPHERE_DISPERSION_X 10
-#define SPHERE_DISPERSION_Z 10
+#define NUM_SPHERES 100
+#define SPHERE_DISPERSION_X 20
+#define SPHERE_DISPERSION_Z 20
 #define SPHERE_RADIUS 0.7
 
 #define B2( i ) ( (i + 0.5) / 4 )
@@ -77,61 +76,13 @@ char* CONSOLE_WELCOME_MESSAGE[] = {
 #define CONSOLE_LOG_PADDING_BOTTOM 1
 #define CONSOLE_LOG_PADDING_BOTTOM_OPEN 2
 
-// Camera
-#define FOV_SMOOTHING 6
-#define MOVEMENT_SMOOTHING 7
-#define ROTATION_SMOOTHING 3
+float lerp( float current, float target, float smoothing, double delta_time ) {
+	float s = smoothing * delta_time;
+	if ( s > 1 )
+		s = 1;
 
-#define CAMERA_JUMP_SPEED 10
-#define CAMERA_GRAVITY_SPEED 22
-
-#define CAMERA_MOVE_GRID 1
-
-#define CAMERA_X_ROTATION_INC M_PI / 6
-#define CAMERA_Y_ROTATION_INC M_PI / 4
-#define CAMERA_X_ROTATION_MAX 2 * M_PI / 6
-#define CAMERA_X_ROTATION_MIN -2 * M_PI / 6
-
-struct camera {
-	float y_speed;
-    vec3 position;
-    vec3 rotation;
-    bool on_ground;
-};
-
-void move_camera( struct camera* camera, char* key ) {
-    vec3 forward = { 0, 0, 1 };
-    forward = vec3_rotate_y( forward, camera->rotation.y );
-    vec3 right = vec3_rotate_y( forward, M_PI / 2 );
-
-    if ( !strcmp( key, "\e[A" ) ) { // up arrow
-        camera->rotation.x = fmaxf( CAMERA_X_ROTATION_MIN, camera->rotation.x - CAMERA_X_ROTATION_INC );
-    }
-    else if ( !strcmp( key, "\e[B" ) ) { // down arrow
-        camera->rotation.x = fminf( camera->rotation.x + CAMERA_X_ROTATION_INC, CAMERA_X_ROTATION_MAX );
-    }
-    else if ( !strcmp( key, "\e[C" ) ) { // right arrow
-        camera->rotation.y += CAMERA_Y_ROTATION_INC;
-    }
-    else if ( !strcmp( key, "\e[D" ) ) { // left arrow
-        camera->rotation.y -= CAMERA_Y_ROTATION_INC;
-    }
-    else if ( !strcmp( key, "w" ) ) {
-        camera->position = vec3_add( camera->position, vec3_mult( forward, CAMERA_MOVE_GRID / cos( fmod( camera->rotation.y, M_PI/2 ) ) ) );
-    }
-    else if ( !strcmp( key, "s" ) ) {
-        camera->position = vec3_sub( camera->position, vec3_mult( forward, CAMERA_MOVE_GRID / cos( fmod( camera->rotation.y, M_PI/2 ) ) ) );
-    }
-    else if ( !strcmp( key, "a" ) ) {
-        camera->position = vec3_sub( camera->position, vec3_mult( right, CAMERA_MOVE_GRID / cos( fmod( camera->rotation.y, M_PI/2 ) ) ) );
-    }
-    else if ( !strcmp( key, "d" ) ) {
-        camera->position = vec3_add( camera->position, vec3_mult( right, CAMERA_MOVE_GRID / cos( fmod( camera->rotation.y, M_PI/2 ) ) ) );
-    }
-    else if ( !strcmp( key, " " ) ) {
-    	if ( camera->position.y == 0 )
-	        camera->y_speed = CAMERA_JUMP_SPEED;
-    }
+	float delta = ( target - current ) * s;
+	return current + delta;
 }
 
 int main ( ) {
@@ -145,7 +96,7 @@ int main ( ) {
 
 	// Objects
 	sphere spheres[ NUM_SPHERES ];
-	for ( int i = 2; i < NUM_SPHERES; i++ )
+	for ( int i = 0; i < NUM_SPHERES; i++ )
 		spheres[ i ] = (sphere) {
 		    .center = {
 				(float)rand() / RAND_MAX * 2 * SPHERE_DISPERSION_X - SPHERE_DISPERSION_X,
@@ -153,7 +104,7 @@ int main ( ) {
 				(float)rand() / RAND_MAX * 2 * SPHERE_DISPERSION_Z - SPHERE_DISPERSION_Z
 	    	},
     		.radius = SPHERE_RADIUS,
-	    	.color = { rand() % MAX_COLOR, 1 }
+	    	.color = { rand() % MAX_COLOR + 1, 1 }
     	};
 
     // Controllable
@@ -162,10 +113,12 @@ int main ( ) {
         .show_debug = false,
         .show_logs = true,
         .dither_mode = 2,
-        .shading_level = 2,
-        .max_chars = 3,
+        .shading_level = FULL_SHADING,
+        .max_chars = 4,
+        .scale = 1,
         .is_running = true,
         .fov = 90,
+        .ambient_light = 0.1,
 
         .test_scene = false
     };
@@ -213,7 +166,7 @@ int main ( ) {
         gametime += game_delta_time;
         clock_gettime( CLOCK_MONOTONIC, &frame_start );
 
-        vec3 light = { SPHERE_DISPERSION_X * sin( gametime ), 1.0, SPHERE_DISPERSION_Z * cos( gametime ) };
+        vec3 light = { SPHERE_DISPERSION_X * sin( gametime ), 5.0, SPHERE_DISPERSION_Z * cos( gametime ) };
 
         // Input
         char key[ KEY_MAX_SIZE ];
@@ -235,6 +188,11 @@ int main ( ) {
         }
         else {
             move_camera( &camera, key );
+
+            // ignore more than 1 input per frame
+            while ( *key != '\0' ) {
+                getch( key, KEY_MAX_SIZE );
+            }
         }
 
 		// Apply movement
@@ -242,71 +200,30 @@ int main ( ) {
 		camera.position.y = fmaxf( 0, camera.position.y + camera.y_speed * delta_time );
 		cam_position.y = camera.position.y;
 
-		fov = fov + ( ( options.fov - fov ) * delta_time * FOV_SMOOTHING );
-		cam_position = vec3_add( cam_position, vec3_mult( vec3_sub( camera.position, cam_position ), delta_time * MOVEMENT_SMOOTHING ) );
-		cam_rotation = vec3_add( cam_rotation, vec3_mult( vec3_sub( camera.rotation, cam_rotation ), delta_time * ROTATION_SMOOTHING ) );
+		fov = lerp( fov, options.fov, FOV_SMOOTHING, delta_time );
+		cam_position = vec3_lerp( cam_position, camera.position, MOVEMENT_SMOOTHING, delta_time );
+		cam_rotation = vec3_lerp( cam_rotation, camera.rotation, ROTATION_SMOOTHING, delta_time );
 
-        // Per "pixel" (character) loop
-        for ( int y = 0; y < height; y++ ) {
-            for ( int x = 0; x < width; x++ ) {
-                if ( options.test_scene ) {
-                    frame_buffer[ y ][ x ] = ( color ) { (float)y/height * MAX_COLOR, (float)x / width };
-                    continue;
-                }
-
-                // Set angle
-                float scale = tanf( DEG_TO_RAD( fov * 0.5 ) );
-
-                float px = x / (float)width - 0.5;
-                float py = y / (float)height - 0.5;
-
-                float xAng = px * scale;
-                float yAng = -py * scale * height / width * CHAR_RATIO;
-
-                vec3 dir= { xAng, yAng, 1 };
-
-                dir = vec3_rotate_x ( dir, cam_rotation.x );
-                dir = vec3_rotate_y ( dir, cam_rotation.y );
-
-                ray cam_ray = {
-                    .orig = cam_position,
-                    .dir = dir,
-                    .hit = { } // return value
-                };
-
-                if ( trace_ray( &cam_ray, spheres, NUM_SPHERES ) ) {
-                    if ( !options.shading_level ) {
-                        frame_buffer[ y ][ x ] = cam_ray.hit.color;
-                        continue;
-                    }
-
-                    ray bounce;
-                    bounce.orig = vec3_add( cam_ray.hit.point, vec3_mult( cam_ray.hit.normal, RAY_PUSH_OUT ) );
-
-                    vec3 light_dir = vec3_sub(light, bounce.orig);
-                    double light_distance = vec3_size(light_dir);
-
-                    bounce.dir = vec3_normalize( light_dir );
-
-                    // Self shadow
-                    if ( options.shading_level == 2 && trace_ray( &bounce, spheres, NUM_SPHERES ) && bounce.hit.distance < light_distance ) {
-                        frame_buffer[ y ][ x ] = ( color ) { cam_ray.hit.color.color, MIN_LIGHT };
-                    }
-                    // Direct Light
-                    else {
-                        double dot = fmaxf( 0, vec3_dot( bounce.dir, cam_ray.hit.normal ) );
-
-                        frame_buffer[ y ][ x ] = ( color ) { cam_ray.hit.color.color, fmaxf( MIN_LIGHT, dot ) };
-                    }
-                }
-            }
+        // Render
+        if ( options.test_scene ) {
+	    	for ( int y = 0; y < height / options.scale; y++ )
+    	    	for ( int x = 0; x < width / options.scale; x++ )
+            		frame_buffer[ y ][ x ] = ( color ) { (float)y * options.scale / height * MAX_COLOR, (float)x * options.scale / width };
         }
+        else {
+			render( width, height, frame_buffer, fov, cam_position, cam_rotation, light, options, NUM_SPHERES, spheres );
+		}
 
         // Post processing
         cell(* cells) [ width ] = calloc( height, width * sizeof( cells ) );
         for ( int y = 0; y < height; y++ ) {
             for ( int x = 0; x < width; x++ ) {
-                color p = frame_buffer[ y ][ x ];
+                color p = frame_buffer[ y / options.scale ][ x / options.scale ];
+
+                if ( p.brightness < MIN_LIGHT ) {
+                    draw_char( width, height, cells, x, y, p.value, CHAR_GRADIENT[ 0 ] );
+                    continue;
+                }
 
                 int c; // char to print for this pixel
 
@@ -342,7 +259,7 @@ int main ( ) {
                 else
                     c = ( c + 1 ) * (float)( GRADIENT_LENGTH ) / options.max_chars - 1;
 
-                draw_char( width, height, cells, x, y, p.color, CHAR_GRADIENT[ c ] );
+                draw_char( width, height, cells, x, y, p.value, CHAR_GRADIENT[ c ] );
             }
         }
 
@@ -441,6 +358,7 @@ int main ( ) {
 
         write( STDOUT_FILENO, out, n );
 
+        free( frame_buffer );
         free( cells );
         free( out );
     }
